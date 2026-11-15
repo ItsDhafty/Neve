@@ -16,7 +16,7 @@ void test_ctxSelText(void) {
     ctxCurMoveToNextWordEnd(&ctx);
     ctxSelEnd(&ctx);
 
-    Str *res = ctxSelText(&ctx);
+    Str *res = ctxGetSelText(&ctx);
     testAssert(strcmp(strAsC(res), "ab\ncde\nf\ng") == 0);
 
     strFree(res);

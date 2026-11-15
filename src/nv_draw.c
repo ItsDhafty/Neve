@@ -359,7 +359,7 @@ static void _drawBufPanel(Screen *screen, const UIBufPanel *panel) {
         size_t line, col;
         ctxPosAt(ctx, cursor->idx, &line, &col);
 
-        if (ctxSelIsActive(ctx)) {
+        if (ctxIsSelecting(ctx)) {
             CtxSelection sel = ctxCurToSel(ctx, cursor);
             _drawCtxSelection(
                 screen,

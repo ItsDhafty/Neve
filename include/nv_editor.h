@@ -76,4 +76,7 @@ void editorSetMode(EditorMode mode);
 // Get the mode of the editor.
 EditorMode editorGetMode(void);
 
+// Evaluate a command.
+void editorEvalCmd(StrView cmd);
+
 #endif // !NV_EDITOR_H_

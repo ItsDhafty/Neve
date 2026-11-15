@@ -10,18 +10,12 @@ typedef struct CtxRef {
 
 typedef struct CtxCursor {
     size_t idx, anchor;
-    size_t _selStart;
+    size_t _selStart, _selAnchor;
 } CtxCursor;
 
 typedef struct CtxSelection {
     size_t startIdx, endIdx;
 } CtxSelection;
-
-typedef enum CtxSelectionKind {
-    CtxSelection_None,
-    CtxSelection_Char,
-    CtxSelection_Line
-} CtxSelectionKind;
 
 typedef struct CtxEdit {
     size_t oldTextIdx;
@@ -54,13 +48,14 @@ typedef struct Ctx {
     CtxSelections sels;   // Static selections.
     CtxCursors cursors;   // Cursors + active selections.
     CtxCursors _curSwap;  // Cursor swap array for batch modifications.
-    uint8_t selKind;      // Kind of selection.
+    uint8_t _selKind;     // Kind of selection.
     uint8_t tabStop;      // Max width of a tab.
     uint8_t indentWidth;  // How much to indent.
     uint8_t edited : 1;   // Whether the buffer has been edited.
     uint8_t multiline : 1; // Whether the buffer is multiline.
     uint8_t mergeSpaces : 1; // Whether to merge spaces to tabs.
     uint8_t _cpPending : 1; // Whether an undo checkpoint needs to be added.
+    uint8_t _dupCur: 1;   // Whether to duplicate the cursors.
 } Ctx;
 
 /******************** Initialization and deinitialization *********************/
@@ -74,6 +69,11 @@ void ctxDestroy(Ctx *ctx);
 
 // Add a cursor at 'idx' in the file
 void ctxCurAdd(Ctx *ctx, size_t idx);
+
+// Duplicate the cursors on the next movement, then stop duplicating.
+void ctxCurDup(Ctx *ctx);
+// Cancel duplication.
+void ctxCurCancelDup(Ctx *ctx);
 
 // Move to the previous character in the line
 void ctxCurMoveLeft(Ctx *ctx);
@@ -118,17 +118,17 @@ CtxSelection ctxCurToSel(const Ctx *ctx, CtxCursor *cur);
 
 // Begin a selection at the position of each cursor.
 void ctxSelBegin(Ctx *ctx, bool lineSelection);
-// Stops selecting.
+// Stop selecting and save the active selections.
 void ctxSelEnd(Ctx *ctx);
-// Stop selecting and remove all selections
+// Stop selecting and remove the active selections.
 void ctxSelCancel(Ctx *ctx);
 // Check if selection is active.
-bool ctxSelIsActive(const Ctx *ctx);
+bool ctxIsSelecting(const Ctx *ctx);
 // Check if there are any selections in the context.
-bool ctxSelHas(const Ctx *ctx);
+bool ctxHasSel(const Ctx *ctx);
 // Get selected text. Each selection is separated by a line feed character.
 // Calling this function forces the selection to end.
-Str *ctxSelText(Ctx *ctx);
+Str *ctxGetSelText(Ctx *ctx);
 
 /********************************** Editing ***********************************/
 
@@ -137,6 +137,8 @@ Str *ctxSelText(Ctx *ctx);
 void ctxAppend(Ctx *ctx, const Utf8Ch *data, size_t len);
 // Write in a context.
 void ctxInsert(Ctx *ctx, const Utf8Ch *data, size_t len);
+// Returns true if the codepoint can be written in the buffer.
+bool ctxCanInsertCP(const Ctx *ctx, UcdCP cp);
 // Insert a codepoint. Any invalid codepoint is ignored.
 void ctxInsertCP(Ctx *ctx, UcdCP cp);
 // Remove the cahracter before the cursor.

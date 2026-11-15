@@ -14,7 +14,7 @@ void test_ctxRemoveBackFromStart(void) {
 
     ctxCurAdd(&ctx, 0);
     ctxRemoveBack(&ctx);
-    testAssert(!ctxSelIsActive(&ctx));
+    testAssert(!ctxIsSelecting(&ctx));
     testAssert(eqStrViewCStr(ctxGetContent(&ctx), "abcd"));
     testAssert(ctx.cursors.items[0].idx == 0);
 
@@ -29,7 +29,7 @@ void test_ctxRemoveBackFromMiddle(void) {
 
     ctxCurAdd(&ctx, 2);
     ctxRemoveBack(&ctx);
-    testAssert(!ctxSelIsActive(&ctx));
+    testAssert(!ctxIsSelecting(&ctx));
     testAssert(eqStrViewCStr(ctxGetContent(&ctx), "acd"));
     testAssert(ctx.cursors.items[0].idx == 1);
 
@@ -44,7 +44,7 @@ void test_ctxRemoveBackFromEnd(void) {
 
     ctxCurAdd(&ctx, 4);
     ctxRemoveBack(&ctx);
-    testAssert(!ctxSelIsActive(&ctx));
+    testAssert(!ctxIsSelecting(&ctx));
     testAssert(eqStrViewCStr(ctxGetContent(&ctx), "abc"));
     testAssert(ctx.cursors.items[0].idx == 3);
 

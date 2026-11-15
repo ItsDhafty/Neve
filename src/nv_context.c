@@ -18,6 +18,12 @@
 // Number of characters added/deleted before a checkpoint is added.
 #define _editsForCheckpoint 20
 
+typedef enum SelKind {
+    SK_None,
+    SK_Char,
+    SK_Line,
+} SelKind;
+
 // Get from the gap buffer
 static inline Utf8Ch *_ctxBufGet(const CtxBuf *buf, size_t idx);
 // Reserve space in the gap buffer
@@ -93,7 +99,7 @@ void ctxInit(Ctx *ctx, bool multiline) {
     ctx->cursors = (CtxCursors){ 0 };
     ctx->_curSwap = (CtxCursors){ 0 };
     ctx->sels = (CtxSelections){ 0 };
-    ctx->selKind = CtxSelection_None;
+    ctx->_selKind = SK_None;
     ctx->edited = false;
     ctx->multiline = multiline;
     ctx->tabStop = 8;
@@ -870,6 +876,7 @@ static void _ctxReplace(
     const Utf8Ch *data,
     size_t len
 ) {
+    nvAssertExpr(!ctxIsSelecting(ctx));
     nvAssertExpr(start <= end);
     nvAssertExpr(end <= ctx->_buf.len);
     nvAssertExpr(utf8Check(data, len));
@@ -1103,7 +1110,11 @@ static inline void _ctxReplace_MoveCursorsOutOfSpan(
 
     size_t anchor;
     ctxPosAt(ctx, end, NULL, &anchor);
-    CtxCursor cur = { .idx = end, .anchor = anchor, ._selStart = end };
+    CtxCursor cur = {
+        .idx = end,
+        .anchor = anchor,
+        ._selStart = end
+    };
 
     for (size_t i = 0; i < lastCurIdx - firstCurIdx; i++) {
         if (ctx->cursors.items[firstCurIdx]._selStart < cur._selStart) {
@@ -1218,7 +1229,7 @@ static void _ctxReplace_UpdateCursors(
     size_t end,
     ptrdiff_t lenDiff
 ) {
-    bool selecting = ctx->selKind != CtxSelection_None;
+    bool selecting = ctx->_selKind != SK_None;
     CtxCursor *cursors = ctx->cursors.items;
     size_t changedLine;
     ctxPosAt(ctx, end + lenDiff, &changedLine, NULL);
@@ -1411,7 +1422,7 @@ void ctxInsert(Ctx *ctx, const Utf8Ch *data, size_t len) {
     }
     ctx->_editCount += len;
 
-    bool wasSelecting = ctxSelIsActive(ctx);
+    bool wasSelecting = ctxIsSelecting(ctx);
     ctxSelEnd(ctx);
     if (ctx->sels.len == 0 && ctx->cursors.len == 0) {
         return;
@@ -1443,24 +1454,6 @@ void ctxInsert(Ctx *ctx, const Utf8Ch *data, size_t len) {
         _ctxInsertCursors(ctx, data, len, &lines);
     }
     arrClear(&lines);
-}
-
-static size_t _cpToUTF8Filtered(UcdCP cp, bool allowLF, Utf8Ch *outBuf) {
-    if (cp < 0 || cp > ucdCPMax) {
-        return 0;
-    }
-
-    UcdCPInfo info = ucdGetCPInfo(cp);
-    // Do not insert control characters
-    if (
-        (cp != '\n' || !allowLF)
-        && cp != '\t'
-        && UcdMajorCategory(info.category) == UcdCategory_C
-    ) {
-        return 0;
-    }
-
-    return utf8FromCP(cp, outBuf);
 }
 
 static void _ctxInsertNLRepSels(Ctx *ctx) {
@@ -1537,11 +1530,23 @@ static void _ctxInsertTabCursors(Ctx *ctx) {
     strDestroy(&indentBuf);
 }
 
-void ctxInsertCP(Ctx *ctx, UcdCP cp) {
-    if (cp == 0 || (cp == '\n' && !ctx->multiline)) {
-        return;
+bool ctxCanInsertCP(const Ctx *ctx, UcdCP cp) {
+    if (cp <= 0 || cp > ucdCPMax) {
+        return false;
     }
 
+    if (cp == '\n') {
+        return ctx->multiline;
+    } else if (cp == '\t' || (cp >= ' ' && cp <= '~')) {
+        return true;
+    }
+
+    UcdCPInfo info = ucdGetCPInfo(cp);
+    return UcdMajorCategory(info.category) != UcdCategory_C;
+}
+
+void ctxInsertCP(Ctx *ctx, UcdCP cp) {
+    if (!ctxCanInsertCP(ctx, cp)) return;
     ctxSelEnd(ctx);
 
     if (cp == '\n') {
@@ -1559,7 +1564,7 @@ void ctxInsertCP(Ctx *ctx, UcdCP cp) {
     }
 
     Utf8Ch buf[4];
-    size_t len = _cpToUTF8Filtered(cp, ctx->multiline, buf);
+    size_t len = utf8FromCP(cp, buf);
     if (len == 0) {
         return;
     }
@@ -1929,7 +1934,7 @@ bool ctxChInSel(const Ctx *ctx, size_t idx) {
         }
     }
 
-    if (!ctxSelIsActive(ctx)) {
+    if (!ctxIsSelecting(ctx)) {
         return false;
     }
 
@@ -1994,6 +1999,9 @@ void ctxCurAdd(Ctx *ctx, size_t idx) {
     ctxPosAt(ctx, idx, NULL, &col);
     _ctxCurAddEx(&ctx->cursors, (CtxCursor){ idx, col, idx }, false);
 }
+
+void ctxCurDup(Ctx *ctx);
+void ctxCurCancelDup(Ctx *ctx);
 
 static void _ctxCurMoveMany(
     Ctx *ctx,
@@ -2359,12 +2367,12 @@ CtxSelection ctxCurToSel(const Ctx *ctx, CtxCursor *cur) {
         idx1 = temp;
     }
 
-    switch (ctx->selKind) {
-    case CtxSelection_None:
+    switch (ctx->_selKind) {
+    case SK_None:
         return (CtxSelection) { .startIdx = 0, .endIdx = 0 };
-    case CtxSelection_Char:
+    case SK_Char:
         return (CtxSelection) { .startIdx = idx1, .endIdx = idx2 };
-    case CtxSelection_Line: {
+    case SK_Line: {
         size_t lineStart, lineEnd;
         ctxPosAt(ctx, idx1, &lineStart, NULL);
         ctxPosAt(ctx, idx2, &lineEnd, NULL);
@@ -2383,30 +2391,30 @@ void ctxSelBegin(Ctx *ctx, bool lineSelection) {
         ctx->cursors.items[i]._selStart = ctx->cursors.items[i].idx;
     }
     if (lineSelection) {
-        ctx->selKind = CtxSelection_Line;
+        ctx->_selKind = SK_Line;
     } else {
-        ctx->selKind = CtxSelection_Char;
+        ctx->_selKind = SK_Char;
     }
 }
 
 void ctxSelEnd(Ctx *ctx) {
-    if (ctxSelIsActive(ctx)) {
+    if (ctxIsSelecting(ctx)) {
         _ctxSelJoin(ctx);
-        ctx->selKind = CtxSelection_None;
+        ctx->_selKind = SK_None;
     }
 }
 
 void ctxSelCancel(Ctx *ctx) {
-    ctx->selKind = CtxSelection_None;
+    ctx->_selKind = SK_None;
     arrClear(&ctx->sels);
 }
 
-bool ctxSelIsActive(const Ctx *ctx) {
-    return ctx->selKind != CtxSelection_None;
+bool ctxIsSelecting(const Ctx *ctx) {
+    return ctx->_selKind != SK_None;
 }
 
-bool ctxSelHas(const Ctx *ctx) {
-    return ctx->selKind != CtxSelection_None || ctx->sels.len > 0;
+bool ctxHasSel(const Ctx *ctx) {
+    return ctxIsSelecting(ctx) || ctx->sels.len > 0;
 }
 
 static void _strAppendBufSpan(
@@ -2426,7 +2434,7 @@ static void _strAppendBufSpan(
     strAppendRaw(str, _ctxBufGet(buf, gapIdx), end - gapIdx);
 }
 
-Str *ctxSelText(Ctx *ctx) {
+Str *ctxGetSelText(Ctx *ctx) {
     ctxSelEnd(ctx);
 
     Str *ret = strNew(0);

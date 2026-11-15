@@ -174,8 +174,15 @@ void editorHandleKey(Key key) {
     }
 }
 
-void _runCmd(void) {
-    StrView cmd = ctxGetContent(&g_ed.ui.cmdInput.ctx);
+void _execCmd(Cmd cmd, StrView args) {
+    if (g_ed.cmdResult != NULL) {
+        memFree(g_ed.cmdResult);
+    }
+    g_ed.cmdResult = cmd(args);
+    return;
+}
+
+void editorEvalCmd(StrView cmd) {
     if (cmd.len == 0) {
         return;
     }
@@ -200,6 +207,7 @@ void _runCmd(void) {
         if (memcmp(cmdEntry->name, cmdName.buf, cmdName.len) != 0) {
             continue;
         }
+        _execCmd(cmdEntry->cmd, cmdArgs);
         if (g_ed.cmdResult != NULL) {
             memFree(g_ed.cmdResult);
         }
@@ -208,6 +216,7 @@ void _runCmd(void) {
     }
     if (g_ed.cmdResult != NULL) {
         memFree(g_ed.cmdResult);
+        g_ed.cmdResult = NULL;
     }
     g_ed.cmdResult = cmdResultFailed(
         "command '"StrFmt"' not found",
@@ -233,7 +242,7 @@ bool editorRefresh(void) {
         case UICmdInput_Inserting:
             break;
         case UICmdInput_Confirmed:
-            _runCmd();
+            editorEvalCmd(ctxGetContent(&g_ed.ui.cmdInput.ctx));
             editorSetMode(g_ed._prevMode);
             break;
         case UICmdInput_Canceled:
@@ -337,11 +346,14 @@ static void _addKeyBinds(void) {
 static void _callCtxCB(void *func);
 static void _callPanelCB(void *user);
 static void _normalModeCB(BindKeys keys);
+static void _replaceCharBackCB(BindKeys keys);
+static void _replaceCharFwdCB(BindKeys keys);
 static void _editModeCB(BindKeys keys);
 static void _insertTextCB(BindKeys keys);
 static void _goToNormalModeCB(void);
 static void _selModeCB(BindKeys keys);
 static void _cmdSetInputCB(int user);
+static void _runCmdCB(Cmd cmd);
 
 static void _addMovementMap(void) {
     g_mapMove = bindAddRootMap();
@@ -436,14 +448,24 @@ static void _addNormalMode(void) {
     mkCtxBind(g_mapNormal, ctxRemoveBack, 'q');
     mkCtxBind(g_mapNormal, ctxRemoveFwd, 'Q');
 
-    // TODO: [^Q][j]c
-    // TODO: [^Q][i]c
+    mkBind(
+        g_mapNormal,
+        BindCBKeys(_replaceCharBackCB),
+        KeyCtrl('q'), 'i', BindAny
+    );
+    mkBind(
+        g_mapNormal,
+        BindCBKeys(_replaceCharFwdCB),
+        KeyCtrl('q'), 'j', BindAny
+    );
     mkCtxBind(g_mapNormal, ctxIndent, ' ', 'd');
     mkCtxBind(g_mapNormal, ctxDedent, ' ', 'D');
     // TODO: [space][b]
     // TODO: [space][j]
 
-    // TODO: [space][s]
+    bindAdd(g_mapNormal, BindSeq(' ', 's'), (Bind){
+        .callback = BindCBPtr(_runCmdCB, cmdSave)
+    });
     // TODO: [space][S]
 
     // TODO: [x]s
@@ -525,7 +547,9 @@ static void _addEditMode(void) {
     mkCtxBind(g_mapEdit, ctxRemoveFwd, KeyCtrl('x'));
     mkCtxBind(g_mapEdit, ctxRemoveFwd, Key_Delete);
     mkBind(g_mapEdit, BindCBKeys(_editModeCB), KeyCtrl('w'));
+    mkBind(g_mapEdit, BindCBKeys(_editModeCB), KeyCtrl(Key_Backspace));
     mkBind(g_mapEdit, BindCBKeys(_editModeCB), KeyCtrl('r'));
+    mkBind(g_mapEdit, BindCBKeys(_editModeCB), KeyCtrl(Key_Delete));
     mkBind(g_mapEdit, BindCBKeys(_editModeCB), KeyCtrl('t'));
     mkBind(g_mapEdit, BindCBKeys(_editModeCB), KeyCtrl('y'));
 
@@ -639,7 +663,7 @@ static void _normalModeCB(BindKeys keys) {
     case 'Y':
         ctxSelBegin(ctx, true);
         ctxSelEnd(ctx);
-        if (ctxSelHas(ctx)) {
+        if (ctxHasSel(ctx)) {
             ctxRemoveBack(ctx);
         }
         break;
@@ -647,14 +671,14 @@ static void _normalModeCB(BindKeys keys) {
         ctxSelBegin(ctx, false);
         ctxCurMoveToLineEnd(ctx);
         ctxSelEnd(ctx);
-        if (ctxSelHas(ctx)) {
+        if (ctxHasSel(ctx)) {
             ctxRemoveBack(ctx);
         }
         break;
     case 'R':
         ctxSelBegin(ctx, true);
         ctxSelEnd(ctx);
-        if (ctxSelHas(ctx)) {
+        if (ctxHasSel(ctx)) {
             ctxRemoveBack(ctx);
         }
         editorSetMode(EditorMode_Edit);
@@ -663,11 +687,45 @@ static void _normalModeCB(BindKeys keys) {
         ctxSelBegin(ctx, false);
         ctxCurMoveToLineEnd(ctx);
         ctxSelEnd(ctx);
-        if (ctxSelHas(ctx)) {
+        if (ctxHasSel(ctx)) {
             ctxRemoveBack(ctx);
         }
         break;
     }
+}
+
+static void _replaceCharBackCB(BindKeys keys) {
+    Key cp = keys[2];
+
+    if (cp == Key_Enter || cp == KeyCtrl('j')) {
+        cp = '\n';
+    } else if (cp == Key_Tab) {
+        cp = '\t';
+    }
+
+    Ctx *ctx = editorActiveContext();
+    if (!ctxCanInsertCP(ctx, cp)) {
+        return;
+    }
+    ctxRemoveBack(ctx);
+    ctxInsertCP(ctx, cp);
+}
+
+static void _replaceCharFwdCB(BindKeys keys) {
+    Key cp = keys[2];
+
+    if (cp == Key_Enter || cp == KeyCtrl('j')) {
+        cp = '\n';
+    } else if (cp == Key_Tab) {
+        cp = '\t';
+    }
+
+    Ctx *ctx = editorActiveContext();
+    if (!ctxCanInsertCP(ctx, cp)) {
+        return;
+    }
+    ctxRemoveFwd(ctx);
+    ctxInsertCP(ctx, cp);
 }
 
 static void _editModeCB(BindKeys keys) {
@@ -676,18 +734,20 @@ static void _editModeCB(BindKeys keys) {
 
     switch (keys[0]) {
     case KeyCtrl('w'):
+    case KeyCtrl(Key_Backspace):
         ctxSelBegin(ctx, false);
         ctxCurMoveToPrevWordStart(ctx);
         ctxSelEnd(ctx);
-        if (ctxSelHas(ctx)) {
+        if (ctxHasSel(ctx)) {
             ctxRemoveBack(ctx);
         }
         break;
     case KeyCtrl('r'):
+    case KeyCtrl(Key_Delete):
         ctxSelBegin(ctx, false);
         ctxCurMoveToNextWordStart(ctx);
         ctxSelEnd(ctx);
-        if (ctxSelHas(ctx)) {
+        if (ctxHasSel(ctx)) {
             ctxRemoveBack(ctx);
         }
         break;
@@ -695,7 +755,7 @@ static void _editModeCB(BindKeys keys) {
         ctxSelBegin(ctx, false);
         ctxCurMoveToLineStart(ctx);
         ctxSelEnd(ctx);
-        if (ctxSelHas(ctx)) {
+        if (ctxHasSel(ctx)) {
             ctxRemoveBack(ctx);
         }
         break;
@@ -703,7 +763,7 @@ static void _editModeCB(BindKeys keys) {
         ctxSelBegin(ctx, false);
         ctxCurMoveToLineEnd(ctx);
         ctxSelEnd(ctx);
-        if (ctxSelHas(ctx)) {
+        if (ctxHasSel(ctx)) {
             ctxRemoveBack(ctx);
         }
         break;
@@ -720,9 +780,7 @@ static void _insertTextCB(BindKeys keys) {
     } else if (cp == Key_Tab) {
         cp = '\t';
     }
-    if (cp != '\n' || ctx->multiline) {
-        ctxInsertCP(ctx, (UcdCP)cp);
-    }
+    ctxInsertCP(ctx, (UcdCP)cp);
 }
 
 static void _goToNormalModeCB(void) {
@@ -745,27 +803,27 @@ static void _selModeCB(BindKeys keys) {
     switch (keys[0]) {
     case 'y':
         ctxSelEnd(ctx);
-        if (ctxSelHas(ctx)) {
+        if (ctxHasSel(ctx)) {
             ctxRemoveBack(ctx);
         }
         editorSetMode(EditorMode_Normal);
         break;
     case 'r':
         ctxSelEnd(ctx);
-        if (ctxSelHas(ctx)) {
+        if (ctxHasSel(ctx)) {
             ctxRemoveBack(ctx);
         }
         editorSetMode(EditorMode_Edit);
         break;
     case 'h':
-        if (ctxSelIsActive(ctx)) {
+        if (ctxIsSelecting(ctx)) {
             ctxSelEnd(ctx);
         } else {
             ctxSelBegin(ctx, false);
         }
         break;
     case 'H':
-        if (ctxSelIsActive(ctx)) {
+        if (ctxIsSelecting(ctx)) {
             ctxSelEnd(ctx);
         } else {
             ctxSelBegin(ctx, true);
@@ -776,6 +834,10 @@ static void _selModeCB(BindKeys keys) {
 
 static void _cmdSetInputCB(int user) {
     g_ed.ui.cmdInput.state = user;
+}
+
+static void _runCmdCB(Cmd cmd) {
+    _execCmd(cmd, (StrView){ 0 });
 }
 
 void editorSetMode(EditorMode mode) {
