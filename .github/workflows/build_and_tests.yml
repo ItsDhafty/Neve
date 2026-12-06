@@ -35,7 +35,10 @@ jobs:
     steps:
     - uses: actions/checkout@v7
     - name: Enable Developer Command Prompt on Windows
+      if: runner.os == 'Windows'
       uses: TheMrMilchmann/setup-msvc-dev@v4
+      with:
+        arch: x64
     - name: Set reusable strings
       id: strings
       shell: bash
