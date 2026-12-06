@@ -47,9 +47,8 @@ void test_bindMatchFound(void) {
     bindAdd(root, BindSeq('i'), (Bind){ .callback.kind = BindCallback_Ptr });
     bindAdd(root, BindSeq(BindAny), (Bind){ .callback.kind = BindCallback_Int });
 
-    bindPrintRoot(root);
-
     BMR result;
+
     result = bindMatch(root, BindSeq('x', 'y', 'z'), &bind);
     testAssert(result == BindMatch_Found);
     result = bindMatch(root, BindSeq('a', 'b', 'c'), &bind);

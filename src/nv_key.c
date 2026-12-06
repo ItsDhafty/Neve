@@ -1,12 +1,12 @@
 #include <stdio.h>
 #include <inttypes.h>
+#include <stdlib.h>
 
 #include "clib_threads.h"
 #include "nv_escapes.h"
 #include "nv_error.h"
 #include "nv_key.h"
 #include "nv_logging.h"
-#include "nv_pool.h"
 #include "nv_term.h"
 #include "nv_time.h"
 #include "nv_utils.h"

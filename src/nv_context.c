@@ -24,12 +24,6 @@ enum SelKind {
     SK_Line,
 };
 
-enum DupKind {
-    DK_None,
-    DK_Once,
-    DK_Keep,
-};
-
 // Get from the gap buffer
 static inline Utf8Ch *_ctxBufGet(const CtxBuf *buf, size_t idx);
 // Reserve space in the gap buffer
@@ -107,6 +101,7 @@ void ctxInit(Ctx *ctx, bool multiline) {
     ctx->initialCurIdx = 0;
     ctx->sels = (CtxSelections){ 0 };
     ctx->_selKind = SK_None;
+    ctx->_dupCur = false;
     ctx->edited = false;
     ctx->multiline = multiline;
     ctx->tabStop = 8;
