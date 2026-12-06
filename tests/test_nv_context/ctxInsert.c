@@ -24,7 +24,7 @@ void test_ctxInsertFromEmptyActiveSel(void) {
     ctxAppend(&ctx, sLen("abcd"));
 
     ctxCurAdd(&ctx, 2);
-    ctxSelBegin(&ctx, false);
+    ctxSelBeginByChar(&ctx);
 
     ctxInsert(&ctx, sLen("xyz"));
 
@@ -61,7 +61,7 @@ void test_ctxInsertMultipleSelections(void) {
     ctxCurAdd(&ctx, 1);
     ctxCurAdd(&ctx, 3);
 
-    ctxSelBegin(&ctx, false);
+    ctxSelBeginByChar(&ctx);
     ctxCurMoveFwd(&ctx);
     ctxSelEnd(&ctx);
 
@@ -69,19 +69,19 @@ void test_ctxInsertMultipleSelections(void) {
     testAssert(eqStrViewCStr(ctxGetContent(&ctx), "axyzcxyze"));
     testAssert(ctx.sels.len == 0);
 
-    ctxSelBegin(&ctx, false);
+    ctxSelBeginByChar(&ctx);
     ctxCurMoveBack(&ctx);
     ctxSelEnd(&ctx);
 
     ctxInsert(&ctx, sLen("12\n34"));
     testAssert(eqStrViewCStr(ctxGetContent(&ctx), "axy12cxy34e"));
 
-    ctxSelBegin(&ctx, false);
+    ctxSelBeginByChar(&ctx);
     ctxCurMoveBack(&ctx);
     ctxSelEnd(&ctx);
 
     ctxInsert(&ctx, sLen("56\n78\n"));
-    testAssert(eqStrViewCStr(ctxGetContent(&ctx), "ax5612cx7834e"));
+    testAssert(eqStrViewCStr(ctxGetContent(&ctx), "axy156cxy378e"));
 
     ctxDestroy(&ctx);
 }

@@ -16,7 +16,7 @@ bool initNeve(void) {
         return false;
     }
 
-    if (!termEnableRawMode(1)) {
+    if (!termEnableRawMode(0)) {
         errLog("failed to enable raw mode");
         return false;
     }

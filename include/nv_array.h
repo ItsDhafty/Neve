@@ -23,36 +23,6 @@
         }                                                                      \
     } while (0)
 
-#define arrResize(arr, requiredLen)                                            \
-    do {                                                                       \
-        if ((requiredLen) < (arr)->len) {                                      \
-            (arr)->len = (requiredLen);                                        \
-        }                                                                      \
-        if ((requiredLen) == (arr)->len) {                                     \
-            break;                                                             \
-        } else if ((requiredLen) == 0) {                                       \
-            memFree((arr)->items);                                             \
-            (arr)->items = NULL;                                               \
-            (arr)->len = 0;                                                    \
-            (arr)->cap = 0;                                                    \
-        } else if ((requiredLen) < (arr)->cap / 4) {                           \
-            (arr)->items = memShrink(                                          \
-                (arr)->items,                                                  \
-                (arr)->cap / 2,                                                \
-                sizeof(*(arr)->items)                                          \
-            );                                                                 \
-            (arr)->cap /= 2;                                                   \
-        } else if ((requiredLen) > (arr)->cap) {                               \
-            size_t newCap = (requiredLen) + (requiredLen) / 2;                 \
-            (arr)->items = memChange(                                          \
-                (arr)->items,                                                  \
-                newCap,                                                        \
-                sizeof(*(arr)->items)                                          \
-            );                                                                 \
-            (arr)->cap = newCap;                                               \
-        }                                                                      \
-    } while (0)
-
 #define arrAppend(arr, ...)                                                    \
     do {                                                                       \
         arrReserve((arr), 1);                                                  \
@@ -88,8 +58,13 @@
             sizeof(*(arr)->items) * ((arr)->len - (idx) - 1)                   \
         );                                                                     \
         (arr)->len--;                                                          \
-        if ((arr)->len < ((arr)->cap >> 2)) {                                  \
-            arrResize((arr), (arr)->len * 2);                                  \
+        if ((arr)->len < ((arr)->cap / 2)) {                                   \
+            (arr)->items = memShrink(                                          \
+                (arr)->items,                                                  \
+                (arr)->cap / 2,                                                \
+                sizeof(*(arr)->items)                                          \
+            );                                                                 \
+            (arr)->cap /= 2;                                                   \
         }                                                                      \
     } while (0)
 
@@ -99,6 +74,13 @@
         (arr)->items = NULL;                                                   \
         (arr)->len = 0;                                                        \
         (arr)->cap = 0;                                                        \
+    } while (0)
+
+#define arrClearAndReserve(arr, count)                                         \
+    do {                                                                       \
+        (arr)->items = memChange((arr)->items, count, sizeof(*(arr)->items));  \
+        (arr)->len = 0;                                                        \
+        (arr)->cap = count;                                                    \
     } while (0)
 
 #endif // !NV_ARRAY_H_

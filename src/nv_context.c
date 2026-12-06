@@ -18,11 +18,17 @@
 // Number of characters added/deleted before a checkpoint is added.
 #define _editsForCheckpoint 20
 
-typedef enum SelKind {
+enum SelKind {
     SK_None,
     SK_Char,
     SK_Line,
-} SelKind;
+};
+
+enum DupKind {
+    DK_None,
+    DK_Once,
+    DK_Keep,
+};
 
 // Get from the gap buffer
 static inline Utf8Ch *_ctxBufGet(const CtxBuf *buf, size_t idx);
@@ -54,10 +60,10 @@ static void _ctxReplace(
 // Get the index of the cursor at idx or of the cursor on where it should be
 // inserted
 static size_t _ctxCurAt(const CtxCursors *arr, size_t idx);
-static void _ctxCurAddEx(CtxCursors *arr, CtxCursor cursor, bool movingBack);
+static size_t _ctxCurAddEx(CtxCursors *arr, CtxCursor cursor, bool movingBack);
 static void _ctxCurMoveMany(
     Ctx *ctx,
-    ptrdiff_t (*moveFunc)(Ctx *, CtxCursor, ptrdiff_t *)
+    ptrdiff_t (*moveFunc)(Ctx *, size_t, size_t, ptrdiff_t *)
 );
 
 // Join cursor selections in the sels array
@@ -98,6 +104,7 @@ void ctxInit(Ctx *ctx, bool multiline) {
 
     ctx->cursors = (CtxCursors){ 0 };
     ctx->_curSwap = (CtxCursors){ 0 };
+    ctx->initialCurIdx = 0;
     ctx->sels = (CtxSelections){ 0 };
     ctx->_selKind = SK_None;
     ctx->edited = false;
@@ -831,13 +838,6 @@ static inline void _ctxReplace_Raw(
     size_t len
 );
 
-// Move all the cursors inside the changed span to the end
-static inline void _ctxReplace_MoveCursorsOutOfSpan(
-    Ctx *ctx,
-    size_t start,
-    size_t end
-);
-
 // Update the cache to match the new text
 static inline void _ctxReplace_UpdateRefCache(
     Ctx *ctx,
@@ -861,14 +861,6 @@ static inline void _ctxReplace_UpdateCursors(
     ptrdiff_t lenDiff
 );
 
-// Update the indices of the selections
-static inline void _ctxReplace_UpdateSelections(
-    Ctx *ctx,
-    size_t start,
-    size_t end,
-    ptrdiff_t lenDiff
-);
-
 static void _ctxReplace(
     Ctx *ctx,
     size_t start,
@@ -877,6 +869,7 @@ static void _ctxReplace(
     size_t len
 ) {
     nvAssertExpr(!ctxIsSelecting(ctx));
+    nvAssertExpr(ctx->sels.len == 0);
     nvAssertExpr(start <= end);
     nvAssertExpr(end <= ctx->_buf.len);
     nvAssertExpr(utf8Check(data, len));
@@ -897,16 +890,18 @@ static inline void _ctxReplace_Raw(
     size_t len
 ) {
     _ctxReplace_MinimizeSpan(ctx, &start, &end, &data, &len);
-    _ctxReplace_MoveCursorsOutOfSpan(ctx, start, end);
-
     ctx->edited = true;
+    ptrdiff_t lenDiff = (ptrdiff_t)len - (ptrdiff_t)(end - start);
+
+    if (start == end && len == 0) {
+        goto noChange;
+    }
 
     size_t spanStart = 0;
     uint8_t tabStop = ctx->tabStop;
     bool ignoreNL = !ctx->multiline;
     CtxBuf *buf = &ctx->_buf;
     CtxRefs *refs = &ctx->_refs;
-    ptrdiff_t lenDiff = (ptrdiff_t)len - (ptrdiff_t)(end - start);
     ptrdiff_t refBlock = _ctxGetIdxRefBlock(ctx, start);
     size_t lastBlockIdx = refBlock < 0 ? 0 : refs->items[refBlock].idx;
     refBlock++; // Ensures that refBlock is positive
@@ -977,7 +972,8 @@ static inline void _ctxReplace_Raw(
         end + lenDiff,
         line
     );
-    _ctxReplace_UpdateSelections(ctx, start, end, lenDiff);
+
+noChange:
     _ctxReplace_UpdateCursors(ctx, start, end, lenDiff);
 }
 
@@ -1094,37 +1090,6 @@ static inline void _ctxReplace_StoreEdit(
     );
 }
 
-static inline void _ctxReplace_MoveCursorsOutOfSpan(
-    Ctx *ctx,
-    size_t start,
-    size_t end
-) {
-    size_t firstCurIdx = _ctxCurAt(&ctx->cursors, start + 1);
-    size_t lastCurIdx = _ctxCurAt(&ctx->cursors, end);
-    if (firstCurIdx >= ctx->cursors.len || firstCurIdx >= lastCurIdx) {
-        return;
-    }
-
-    // All cursors within [firstCurIdx, lastCurIdx) need to be moved to the end
-    // of the replaced span, merging into one.
-
-    size_t anchor;
-    ctxPosAt(ctx, end, NULL, &anchor);
-    CtxCursor cur = {
-        .idx = end,
-        .anchor = anchor,
-        ._selStart = end
-    };
-
-    for (size_t i = 0; i < lastCurIdx - firstCurIdx; i++) {
-        if (ctx->cursors.items[firstCurIdx]._selStart < cur._selStart) {
-            cur._selStart = ctx->cursors.items[i]._selStart;
-        }
-        arrRemove(&ctx->cursors, firstCurIdx);
-    }
-    _ctxCurAddEx(&ctx->cursors, cur, false);
-}
-
 static inline void _ctxReplace_UpdateRefCache(
     Ctx *ctx,
     size_t firstInvalidRefBlock,
@@ -1229,77 +1194,52 @@ static void _ctxReplace_UpdateCursors(
     size_t end,
     ptrdiff_t lenDiff
 ) {
-    bool selecting = ctx->_selKind != SK_None;
     CtxCursor *cursors = ctx->cursors.items;
-    size_t changedLine;
-    ctxPosAt(ctx, end + lenDiff, &changedLine, NULL);
-    size_t lastBaseIdxCalc = ctxLineEnd(ctx, changedLine);
 
-    // Move the active selections, if selecting
-    // When not selecting the value of _selStart is assumed to be invalid
-    for (size_t i = 0; i < ctx->cursors.len; i++) {
-        CtxCursor *cur = &cursors[i];
-        if (cur->idx == end && i > 0 && cursors[i - 1].idx == end + lenDiff) {
-            arrRemove(&ctx->cursors, i);
-            i--;
-            continue;
-        }
+    size_t firstInRange  = _ctxCurAt(&ctx->cursors, start);
+    if (firstInRange >= ctx->cursors.len) {
+        return;
+    }
 
-        if (cur->idx >= end) {
-            cur->idx += lenDiff;
-            if (cur->idx <= lastBaseIdxCalc) {
-                ctxPosAt(ctx, cur->idx, NULL, &cur->anchor);
-            }
-        }
-        if (!selecting || cur->_selStart <= start) {
-            continue;
-        } else if (cur->_selStart >= end) {
-            cur->_selStart += lenDiff;
-        // From here we know that _selStart was inside the span
-        } else if (cur->idx <= start) {
-            cur->_selStart = start;
+    size_t firstOutRange = _ctxCurAt(&ctx->cursors, end);
+    if (
+        firstOutRange < ctx->cursors.len
+        && cursors[firstOutRange].idx == end
+    ) {
+        firstOutRange++;
+    }
+
+    size_t cursorsLost = firstOutRange - firstInRange - 1;
+
+    if (ctx->initialCurIdx >= firstInRange) {
+        if (ctx->initialCurIdx < firstOutRange) {
+            ctx->initialCurIdx = firstInRange;
         } else {
-            cur->_selStart = end + lenDiff;
+            ctx->initialCurIdx -= cursorsLost;
         }
     }
-}
 
-static inline void _ctxReplace_UpdateSelections(
-    Ctx *ctx,
-    size_t start,
-    size_t end,
-    ptrdiff_t lenDiff
-) {
-    bool mayJoin = -lenDiff == (ptrdiff_t)(end - start);
-    for (size_t i = 0; i < ctx->sels.len; i++) {
-        CtxSelection *sel = &ctx->sels.items[i];
-        if (sel->endIdx <= start) {
-            continue;
-        } else if (sel->startIdx >= end) {
-            sel->startIdx += lenDiff;
-            sel->endIdx += lenDiff;
-        } else if (sel->startIdx >= start && sel->endIdx <= end) {
-            arrRemove(&ctx->sels, i);
-            i--;
-            continue;
-        } else if (sel->startIdx < start && sel->endIdx > end) {
-            sel->endIdx += lenDiff;
-        } else if (sel->startIdx < start) {
-            sel->endIdx = start;
-        } else {
-            sel->startIdx = end + lenDiff;
-            sel->endIdx += lenDiff;
+    size_t endCol, endLine;
+    ctxPosAt(ctx, end + lenDiff, &endLine, &endCol);
+
+    cursors[firstInRange].idx = end + lenDiff;
+    cursors[firstInRange].anchor = endCol;
+    size_t lastSameLineIdx = ctxLineEnd(ctx, endLine);
+
+    for (size_t i = firstOutRange; i < ctx->cursors.len; i++) {
+        size_t idx = cursors[i].idx + lenDiff;
+        size_t anchor = cursors[i].anchor;
+        if (idx <= lastSameLineIdx) {
+            ctxPosAt(ctx, idx, NULL, &anchor);
         }
-        if (!mayJoin || sel->startIdx < start) {
-            continue;
-        }
-        if (i > 0 && sel->startIdx == ctx->sels.items[i - 1].endIdx) {
-            ctx->sels.items[i - 1].endIdx = sel->endIdx;
-            arrRemove(&ctx->sels, i);
-            i--;
-        }
-        mayJoin = false;
+        cursors[i - cursorsLost] = (CtxCursor) {
+            .idx = idx,
+            .anchor = anchor,
+            ._selStart = idx,
+            ._selAnchor = anchor
+        };
     }
+    ctx->cursors.len -= cursorsLost;
 }
 
 void ctxAppend(Ctx *ctx, const Utf8Ch *data, size_t len) {
@@ -1357,18 +1297,17 @@ static void _ctxInsertRepSels(
     size_t len,
     InsertLines *lines
 ) {
-    CtxSelections *sels = &ctx->sels;
-    size_t selsLen = sels->len;
-    if (selsLen == 0) {
+    CtxSelections sels = ctx->sels;
+    ctx->sels.len = 0;
+    if (sels.len == 0) {
         return;
     }
     ctxAddUndoCheckpoint(ctx);
 
-    bool useLines = lines != NULL && lines->len == selsLen + 1;
-    for (size_t i = 0; i < selsLen; i++) {
-        size_t idx = selsLen - i - 1;
-        CtxSelection sel = sels->items[idx];
-        arrRemove(sels, idx);
+    bool useLines = lines != NULL && lines->len == sels.len + 1;
+    for (size_t i = 0; i < sels.len; i++) {
+        size_t idx = sels.len - i - 1;
+        CtxSelection sel = sels.items[idx];
         if (useLines) {
             _ctxReplace(
                 ctx,
@@ -1381,6 +1320,7 @@ static void _ctxInsertRepSels(
             _ctxReplace(ctx, sel.startIdx, sel.endIdx, data, len);
         }
     }
+    arrClear(&ctx->sels);
 }
 
 static void _ctxInsertCursors(
@@ -1974,79 +1914,143 @@ static size_t _ctxCurAt(const CtxCursors *arr, size_t idx) {
     return lo;
 }
 
-static void _ctxCurAddEx(CtxCursors *arr, CtxCursor cursor, bool movingBack) {
+static size_t _ctxCurAddEx(CtxCursors *arr, CtxCursor cursor, bool movingBack) {
     size_t curIdx = _ctxCurAt(arr, cursor.idx);
+    if (curIdx >= arr->len) {
+        arrAppend(arr, cursor);
+        return arr->len - 1;
+    } else if (arr->items[curIdx].idx != cursor.idx) {
+        arrInsert(arr, curIdx, cursor);
+        return curIdx;
+    }
 
-    if (curIdx >= arr->len) {
-        arrAppend(arr, cursor);
-    } else if (arr->items[curIdx].idx != cursor.idx) {
-        arrInsert(arr, curIdx, cursor);
+    // if the cursor is merging with another one
+    CtxCursor *otherCur = &arr->items[curIdx];
+    if (
+        (movingBack && cursor._selStart > otherCur->_selStart)
+        || (!movingBack && cursor._selStart < otherCur->_selStart)
+    ) {
+        otherCur->_selStart = cursor._selStart;
+        otherCur->_selAnchor = cursor._selAnchor;
     }
-    if (curIdx >= arr->len) {
-        arrAppend(arr, cursor);
-    } else if (arr->items[curIdx].idx != cursor.idx) {
-        arrInsert(arr, curIdx, cursor);
-    } else { // if the cursor is merging with another one
-        size_t *prevSelStart = &arr->items[curIdx]._selStart;
-        *prevSelStart = movingBack
-            ? nvMax(*prevSelStart, cursor._selStart)
-            : nvMin(*prevSelStart, cursor._selStart);
-    }
+    return curIdx;
 }
 
 void ctxCurAdd(Ctx *ctx, size_t idx) {
     size_t col;
     ctxPosAt(ctx, idx, NULL, &col);
-    _ctxCurAddEx(&ctx->cursors, (CtxCursor){ idx, col, idx }, false);
+    _ctxCurAddEx(&ctx->cursors, (CtxCursor){ idx, col, idx, col }, false);
 }
 
-void ctxCurDup(Ctx *ctx);
-void ctxCurCancelDup(Ctx *ctx);
+void ctxCurDupBegin(Ctx *ctx) {
+    ctx->_dupCur = true;
+}
+
+void ctxCurDupEnd(Ctx *ctx) {
+    ctx->_dupCur = false;
+}
+
+void ctxCurRemoveDups(Ctx *ctx, size_t curToKeepIdx) {
+    if (ctx->cursors.len == 0) return;
+    if (curToKeepIdx >= ctx->cursors.len) {
+        curToKeepIdx = ctx->cursors.len - 1;
+    }
+    CtxCursor cursorKept = ctx->cursors.items[curToKeepIdx];
+    arrClearAndReserve(&ctx->cursors, 1);
+    arrAppend(&ctx->cursors, cursorKept);
+}
+
+static void _ctxCurApplyMoveFunc(
+    Ctx *ctx,
+    size_t oldIdx,
+    size_t oldAnchor,
+    ptrdiff_t (*moveFunc)(Ctx *, size_t, size_t, ptrdiff_t *),
+    size_t *outIdx,
+    size_t *outAnchor
+) {
+    ptrdiff_t anchor = -1;
+    ptrdiff_t idx = moveFunc(ctx, oldIdx, oldAnchor, &anchor);
+
+    if (idx < 0) {
+        idx = oldIdx;
+        anchor = oldAnchor;
+    } else if (anchor < 0) {
+        ctxPosAt(ctx, (size_t)idx, NULL, (size_t *)&anchor);
+    }
+
+    *outIdx = idx;
+    *outAnchor = anchor;
+}
 
 static void _ctxCurMoveMany(
     Ctx *ctx,
-    // Arguments: the context, the cursor to move and an out pointer for the
-    // resulting anchor, if not set the anchor is changed automatically.
-    // Return the new index of the cursor.
-    ptrdiff_t (*moveFunc)(Ctx *, CtxCursor, ptrdiff_t *)
+    ptrdiff_t (*moveFunc)(Ctx *, size_t, size_t, ptrdiff_t *)
 ) {
-    arrClear(&ctx->_curSwap);
+    if (ctx->_dupCur) {
+        arrClearAndReserve(&ctx->_curSwap, ctx->cursors.len * 2);
+        arrAppendMany(&ctx->_curSwap, ctx->cursors.items, ctx->cursors.len);
+    } else {
+        arrClearAndReserve(&ctx->_curSwap, ctx->cursors.len);
+    }
+
+    size_t newInitialCurIdx = ctx->initialCurIdx;
 
     for (size_t i = 0; i < ctx->cursors.len; i++) {
         CtxCursor oldCur = ctx->cursors.items[i];
-        ptrdiff_t col = -1;
-        ptrdiff_t newCur = moveFunc(ctx, oldCur, &col);
-        if (newCur < 0) {
-            newCur = oldCur.idx;
-            col = oldCur.anchor;
-        }
+        size_t idx, anchor, selStart, selAnchor;
 
-        if (col < 0) {
-            ctxPosAt(ctx, (size_t)newCur, NULL, (size_t *)&col);
+        _ctxCurApplyMoveFunc(
+            ctx,
+            oldCur.idx, oldCur.anchor,
+            moveFunc,
+            &idx, &anchor
+        );
+
+        if (ctx->_dupCur && ctx->_selKind != SK_None) {
+            _ctxCurApplyMoveFunc(
+                ctx,
+                oldCur._selStart, oldCur._selAnchor,
+                moveFunc,
+                &selStart, &selAnchor
+            );
+        } else {
+            selStart = oldCur._selStart;
+            selAnchor = oldCur._selAnchor;
         }
 
         CtxCursor cursor = {
-            .idx = newCur,
-            .anchor = (size_t)col,
-            ._selStart = oldCur._selStart
+            .idx = (size_t)idx,
+            .anchor = (size_t)anchor,
+            ._selStart = (size_t)selStart,
+            ._selAnchor = (size_t)selAnchor
         };
 
-        _ctxCurAddEx(&ctx->_curSwap, cursor, (size_t)newCur < oldCur.idx);
+        size_t curIdx = _ctxCurAddEx(
+            &ctx->_curSwap,
+            cursor,
+            (size_t)idx < oldCur.idx
+        );
+        if (i == ctx->initialCurIdx) {
+            newInitialCurIdx = curIdx;
+        }
     }
 
     CtxCursors temp = ctx->cursors;
     ctx->cursors = ctx->_curSwap;
     ctx->_curSwap = temp;
     arrClear(&ctx->_curSwap);
+    ctx->initialCurIdx = newInitialCurIdx;
 }
 
 static ptrdiff_t _ctxCurMoveLeftCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
+    (void)anchor;
     (void)outAnchor;
-    return ctxLinePrev(ctx, oldCur.idx, NULL);
+    return ctxLinePrev(ctx, idx, NULL);
 }
 void ctxCurMoveLeft(Ctx *ctx) {
     _ctxCurMoveMany(ctx, _ctxCurMoveLeftCB);
@@ -2054,16 +2058,16 @@ void ctxCurMoveLeft(Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveRightCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
+    (void)anchor;
     (void)outAnchor;
-    if (oldCur.idx == ctx->_buf.len
-        || *_ctxBufGet(&ctx->_buf, oldCur.idx) == '\n'
-    ) {
+    if (idx == ctx->_buf.len || *_ctxBufGet(&ctx->_buf, idx) == '\n') {
         return -1;
     }
-    ptrdiff_t newCur = ctxNext(ctx, oldCur.idx, NULL);
+    ptrdiff_t newCur = ctxNext(ctx, idx, NULL);
     if (newCur < 0) {
         newCur = ctx->_buf.len;
     }
@@ -2075,13 +2079,14 @@ void ctxCurMoveRight(Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveUpCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
-    *outAnchor = oldCur.anchor;
+    *outAnchor = anchor;
     size_t oldLine;
-    ctxPosAt(ctx, oldCur.idx, &oldLine, NULL);
-    return ctxIdxAt(ctx, oldLine - 1, oldCur.anchor, NULL);
+    ctxPosAt(ctx, idx, &oldLine, NULL);
+    return ctxIdxAt(ctx, oldLine - 1, anchor, NULL);
 }
 void ctxCurMoveUp(Ctx *ctx) {
     _ctxCurMoveMany(ctx, _ctxCurMoveUpCB);
@@ -2089,13 +2094,14 @@ void ctxCurMoveUp(Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveDownCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
-    *outAnchor = oldCur.anchor;
+    *outAnchor = anchor;
     size_t oldLine;
-    ctxPosAt(ctx, oldCur.idx, &oldLine, NULL);
-    return ctxIdxAt(ctx, oldLine + 1, oldCur.anchor, NULL);
+    ctxPosAt(ctx, idx, &oldLine, NULL);
+    return ctxIdxAt(ctx, oldLine + 1, anchor, NULL);
 }
 void ctxCurMoveDown(Ctx *ctx) {
     _ctxCurMoveMany(ctx, _ctxCurMoveDownCB);
@@ -2103,11 +2109,13 @@ void ctxCurMoveDown(Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveFwdCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
+    (void)anchor;
     (void)outAnchor;
-    ptrdiff_t newCur = ctxNext(ctx, oldCur.idx, NULL);
+    ptrdiff_t newCur = ctxNext(ctx, idx, NULL);
     if (newCur < 0) {
         newCur = ctx->_buf.len;
     }
@@ -2119,11 +2127,13 @@ void ctxCurMoveFwd(Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveBackCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
+    (void)anchor;
     (void)outAnchor;
-    return ctxPrev(ctx, oldCur.idx, NULL);
+    return ctxPrev(ctx, idx, NULL);
 }
 void ctxCurMoveBack(Ctx *ctx) {
     _ctxCurMoveMany(ctx, _ctxCurMoveBackCB);
@@ -2131,12 +2141,14 @@ void ctxCurMoveBack(Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveToLineStartCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
+    (void)anchor;
     (void)outAnchor;
     size_t lineNo;
-    ctxPosAt(ctx, oldCur.idx, &lineNo, NULL);
+    ctxPosAt(ctx, idx, &lineNo, NULL);
     return ctxLineStart(ctx, lineNo);
 }
 void ctxCurMoveToLineStart(Ctx *ctx) {
@@ -2145,12 +2157,14 @@ void ctxCurMoveToLineStart(Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveToLineEndCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
+    (void)anchor;
     (void)outAnchor;
     size_t lineNo;
-    ctxPosAt(ctx, oldCur.idx, &lineNo, NULL);
+    ctxPosAt(ctx, idx, &lineNo, NULL);
     return ctxLineEnd(ctx, lineNo);
 }
 void ctxCurMoveToLineEnd(Ctx *ctx) {
@@ -2159,11 +2173,13 @@ void ctxCurMoveToLineEnd(Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveToTextStartCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
     (void)ctx;
-    (void)oldCur;
+    (void)idx;
+    (void)anchor;
     (void)outAnchor;
     return 0;
 }
@@ -2173,10 +2189,12 @@ void ctxCurMoveToTextStart(Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveToTextEndCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
-    (void)oldCur;
+    (void)idx;
+    (void)anchor;
     (void)outAnchor;
     return ctx->_buf.len;
 }
@@ -2186,11 +2204,13 @@ void ctxCurMoveToTextEnd(Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveToNextWordStartCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
+    (void)anchor;
     (void)outAnchor;
-    return _ctxFindNextWordStart(ctx, oldCur.idx);
+    return _ctxFindNextWordStart(ctx, idx);
 }
 void ctxCurMoveToNextWordStart(Ctx *ctx) {
     _ctxCurMoveMany(ctx, _ctxCurMoveToNextWordStartCB);
@@ -2198,11 +2218,13 @@ void ctxCurMoveToNextWordStart(Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveToNextWordEndCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
+    (void)anchor;
     (void)outAnchor;
-    return _ctxFindNextWordEnd(ctx, oldCur.idx);
+    return _ctxFindNextWordEnd(ctx, idx);
 }
 void ctxCurMoveToNextWordEnd(Ctx *ctx) {
     _ctxCurMoveMany(ctx, _ctxCurMoveToNextWordEndCB);
@@ -2210,11 +2232,13 @@ void ctxCurMoveToNextWordEnd(Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveToPrevWordStartCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
+    (void)anchor;
     (void)outAnchor;
-    return _ctxFindPrevWordStart(ctx, oldCur.idx);
+    return _ctxFindPrevWordStart(ctx, idx);
 }
 void ctxCurMoveToPrevWordStart(Ctx *ctx) {
     _ctxCurMoveMany(ctx, _ctxCurMoveToPrevWordStartCB);
@@ -2222,11 +2246,13 @@ void ctxCurMoveToPrevWordStart(Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveToPrevWordEndCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
+    (void)anchor;
     (void)outAnchor;
-    return _ctxFindPrevWordEnd(ctx, oldCur.idx);
+    return _ctxFindPrevWordEnd(ctx, idx);
 }
 void ctxCurMoveToPrevWordEnd(Ctx *ctx) {
     _ctxCurMoveMany(ctx, _ctxCurMoveToPrevWordEndCB);
@@ -2243,14 +2269,15 @@ static size_t _lineCountUpperBound(const Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveToNextParagraphCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
-    *outAnchor = oldCur.anchor;
+    *outAnchor = anchor;
 
     size_t maxLineNo = _lineCountUpperBound(ctx);
     size_t lineNo;
-    ctxPosAt(ctx, oldCur.idx, &lineNo, NULL);
+    ctxPosAt(ctx, idx, &lineNo, NULL);
     ptrdiff_t newCur = -1;
     bool skippedBlankLines = false;
     for (;;) {
@@ -2281,13 +2308,14 @@ void ctxCurMoveToNextParagraph(Ctx *ctx) {
 
 static ptrdiff_t _ctxCurMoveToPrevParagraphCB(
     Ctx *ctx,
-    CtxCursor oldCur,
+    size_t idx,
+    size_t anchor,
     ptrdiff_t *outAnchor
 ) {
-    *outAnchor = oldCur.anchor;
+    *outAnchor = anchor;
 
     size_t lineNo;
-    ctxPosAt(ctx, oldCur.idx, &lineNo, NULL);
+    ctxPosAt(ctx, idx, &lineNo, NULL);
     ptrdiff_t newCur = -1;
     bool skippedBlankLines = false;
     for (;;) {
@@ -2386,15 +2414,18 @@ CtxSelection ctxCurToSel(const Ctx *ctx, CtxCursor *cur) {
     }
 }
 
-void ctxSelBegin(Ctx *ctx, bool lineSelection) {
+void ctxSelBeginByChar(Ctx *ctx) {
     for (size_t i = 0; i < ctx->cursors.len; i++) {
         ctx->cursors.items[i]._selStart = ctx->cursors.items[i].idx;
     }
-    if (lineSelection) {
-        ctx->_selKind = SK_Line;
-    } else {
-        ctx->_selKind = SK_Char;
+    ctx->_selKind = SK_Char;
+}
+
+void ctxSelBeginByLine(Ctx *ctx) {
+    for (size_t i = 0; i < ctx->cursors.len; i++) {
+        ctx->cursors.items[i]._selStart = ctx->cursors.items[i].idx;
     }
+    ctx->_selKind = SK_Line;
 }
 
 void ctxSelEnd(Ctx *ctx) {

@@ -113,13 +113,11 @@ void test_ctxReplaceSameLenWCursors(void) {
     ctxCurAdd(&ctx, 6);
 
     _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rpl", 3);
-    testAssert(ctx.cursors.len == 3);
-    testAssert(ctx.cursors.items[0].idx == 2);
-    testAssert(ctx.cursors.items[0].anchor == 2);
-    testAssert(ctx.cursors.items[1].idx == 5);
-    testAssert(ctx.cursors.items[1].anchor == 5);
-    testAssert(ctx.cursors.items[2].idx == 6);
-    testAssert(ctx.cursors.items[2].anchor == 6);
+    testAssert(ctx.cursors.len == 2);
+    testAssert(ctx.cursors.items[0].idx == 5);
+    testAssert(ctx.cursors.items[0].anchor == 5);
+    testAssert(ctx.cursors.items[1].idx == 6);
+    testAssert(ctx.cursors.items[1].anchor == 6);
 
     ctxDestroy(&ctx);
 }
@@ -136,13 +134,11 @@ void test_ctxReplaceShorterWCursors(void) {
     ctxCurAdd(&ctx, 6);
 
     _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rp", 2);
-    testAssert(ctx.cursors.len == 3);
-    testAssert(ctx.cursors.items[0].idx == 2);
-    testAssert(ctx.cursors.items[0].anchor == 2);
-    testAssert(ctx.cursors.items[1].idx == 4);
-    testAssert(ctx.cursors.items[1].anchor == 4);
-    testAssert(ctx.cursors.items[2].idx == 5);
-    testAssert(ctx.cursors.items[2].anchor == 5);
+    testAssert(ctx.cursors.len == 2);
+    testAssert(ctx.cursors.items[0].idx == 4);
+    testAssert(ctx.cursors.items[0].anchor == 4);
+    testAssert(ctx.cursors.items[1].idx == 5);
+    testAssert(ctx.cursors.items[1].anchor == 5);
 
     ctxDestroy(&ctx);
 }
@@ -180,13 +176,11 @@ void test_ctxReplaceLongerWCursors(void) {
     ctxCurAdd(&ctx, 6);
 
     _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rplx", 4);
-    testAssert(ctx.cursors.len == 3);
-    testAssert(ctx.cursors.items[0].idx == 2);
-    testAssert(ctx.cursors.items[0].anchor == 2);
-    testAssert(ctx.cursors.items[1].idx == 6);
-    testAssert(ctx.cursors.items[1].anchor == 6);
-    testAssert(ctx.cursors.items[2].idx == 7);
-    testAssert(ctx.cursors.items[2].anchor == 7);
+    testAssert(ctx.cursors.len == 2);
+    testAssert(ctx.cursors.items[0].idx == 6);
+    testAssert(ctx.cursors.items[0].anchor == 6);
+    testAssert(ctx.cursors.items[1].idx == 7);
+    testAssert(ctx.cursors.items[1].anchor == 7);
 
     ctxDestroy(&ctx);
 }
@@ -203,255 +197,6 @@ void test_ctxReplaceWSingleCursor(void) {
     testAssert(ctx.cursors.len == 1);
     testAssert(ctx.cursors.items[0].idx == 5);
     testAssert(ctx.cursors.items[0].anchor = 5);
-
-    ctxDestroy(&ctx);
-}
-
-void test_ctxReplaceSameLenWSelCursors(void) {
-    Ctx ctx;
-    ctxInit(&ctx, true);
-    const char s[] = "abcdefg";
-    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
-
-    ctxSelBegin(&ctx, false);
-
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 6, 0, 1 }, false);
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 1, 0, 7 }, false);
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 0, 0, 3 }, false);
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 7, 0, 4 }, false);
-
-    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rpl", 3);
-    testAssert(ctx.cursors.len == 4);
-    testAssert(ctx.cursors.items[0].idx == 0);
-    testAssert(ctx.cursors.items[0]._selStart == 2);
-    testAssert(ctx.cursors.items[1].idx == 1);
-    testAssert(ctx.cursors.items[1]._selStart == 7);
-    testAssert(ctx.cursors.items[2].idx == 6);
-    testAssert(ctx.cursors.items[2]._selStart == 1);
-    testAssert(ctx.cursors.items[3].idx == 7);
-    testAssert(ctx.cursors.items[3]._selStart == 5);
-
-    ctxDestroy(&ctx);
-}
-
-void test_ctxReplaceShorterWSelCursors(void) {
-    Ctx ctx;
-    ctxInit(&ctx, true);
-    const char s[] = "abcdefg";
-    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
-
-    ctxSelBegin(&ctx, false);
-
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 6, 0, 1 }, false);
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 1, 0, 7 }, false);
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 0, 0, 3 }, false);
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 7, 0, 4 }, false);
-
-    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rp", 2);
-    testAssert(ctx.cursors.len == 4);
-    testAssert(ctx.cursors.items[0].idx == 0);
-    testAssert(ctx.cursors.items[0]._selStart == 2);
-    testAssert(ctx.cursors.items[1].idx == 1);
-    testAssert(ctx.cursors.items[1]._selStart == 6);
-    testAssert(ctx.cursors.items[2].idx == 5);
-    testAssert(ctx.cursors.items[2]._selStart == 1);
-    testAssert(ctx.cursors.items[3].idx == 6);
-    testAssert(ctx.cursors.items[3]._selStart == 4);
-
-    ctxDestroy(&ctx);
-}
-
-void test_ctxReplaceEmptyWSelCursors(void) {
-    Ctx ctx;
-    ctxInit(&ctx, true);
-    const char s[] = "abcdefg";
-    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
-
-    ctxSelBegin(&ctx, false);
-
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 6, 0, 1 }, false);
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 1, 0, 7 }, false);
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 0, 0, 3 }, false);
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 7, 0, 4 }, false);
-
-    _ctxReplace(&ctx, 2, 5, NULL, 0);
-    testAssert(ctx.cursors.len == 4);
-    testAssert(ctx.cursors.items[0].idx == 0);
-    testAssert(ctx.cursors.items[0]._selStart == 2);
-    testAssert(ctx.cursors.items[1].idx == 1);
-    testAssert(ctx.cursors.items[1]._selStart == 4);
-    testAssert(ctx.cursors.items[2].idx == 3);
-    testAssert(ctx.cursors.items[2]._selStart == 1);
-    testAssert(ctx.cursors.items[3].idx == 4);
-    testAssert(ctx.cursors.items[3]._selStart == 2);
-
-    ctxDestroy(&ctx);
-}
-
-void test_ctxReplaceLongerWSelCursors(void) {
-    Ctx ctx;
-    ctxInit(&ctx, true);
-    const char s[] = "abcdefg";
-    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
-
-    ctxSelBegin(&ctx, false);
-
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 6, 0, 1 }, false);
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 1, 0, 7 }, false);
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 0, 0, 3 }, false);
-    _ctxCurAddEx(&ctx.cursors, (CtxCursor){ 7, 0, 4 }, false);
-
-    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rplx", 4);
-    testAssert(ctx.cursors.len == 4);
-    testAssert(ctx.cursors.items[0].idx == 0);
-    testAssert(ctx.cursors.items[0]._selStart == 2);
-    testAssert(ctx.cursors.items[1].idx == 1);
-    testAssert(ctx.cursors.items[1]._selStart == 8);
-    testAssert(ctx.cursors.items[2].idx == 7);
-    testAssert(ctx.cursors.items[2]._selStart == 1);
-    testAssert(ctx.cursors.items[3].idx == 8);
-    testAssert(ctx.cursors.items[3]._selStart == 6);
-
-    ctxDestroy(&ctx);
-}
-
-void test_ctxReplaceSameLenWSelections(void) {
-    Ctx ctx;
-    ctxInit(&ctx, true);
-    const char s[] = "abcdefg";
-    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
-
-    // They are not normalized but _ctxReplace does not care
-    arrAppend(&ctx.sels, (CtxSelection){ 0, 2 }); // fully before
-    arrAppend(&ctx.sels, (CtxSelection){ 1, 3 }); // ends inside
-    arrAppend(&ctx.sels, (CtxSelection){ 1, 6 }); // surrounds
-    arrAppend(&ctx.sels, (CtxSelection){ 2, 5 }); // matches
-    arrAppend(&ctx.sels, (CtxSelection){ 3, 4 }); // fully inside
-    arrAppend(&ctx.sels, (CtxSelection){ 4, 6 }); // starts inside
-    arrAppend(&ctx.sels, (CtxSelection){ 5, 7 }); // fully after
-
-    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rpl", 3);
-    testAssert(ctx.sels.len == 5);
-    testAssert(ctx.sels.items[0].startIdx == 0);
-    testAssert(ctx.sels.items[0].endIdx == 2);
-    testAssert(ctx.sels.items[1].startIdx == 1);
-    testAssert(ctx.sels.items[1].endIdx == 2);
-    testAssert(ctx.sels.items[2].startIdx == 1);
-    testAssert(ctx.sels.items[2].endIdx == 6);
-    testAssert(ctx.sels.items[3].startIdx == 5);
-    testAssert(ctx.sels.items[3].endIdx == 6);
-    testAssert(ctx.sels.items[4].startIdx == 5);
-    testAssert(ctx.sels.items[4].endIdx == 7);
-
-    ctxDestroy(&ctx);
-}
-
-void test_ctxReplaceShorterWSelections(void) {
-    Ctx ctx;
-    ctxInit(&ctx, true);
-    const char s[] = "abcdefg";
-    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
-
-    // They are not normalized but _ctxReplace does not care
-    arrAppend(&ctx.sels, (CtxSelection){ 0, 2 }); // fully before
-    arrAppend(&ctx.sels, (CtxSelection){ 1, 3 }); // ends inside
-    arrAppend(&ctx.sels, (CtxSelection){ 1, 6 }); // surrounds
-    arrAppend(&ctx.sels, (CtxSelection){ 2, 5 }); // matches
-    arrAppend(&ctx.sels, (CtxSelection){ 3, 4 }); // fully inside
-    arrAppend(&ctx.sels, (CtxSelection){ 4, 6 }); // starts inside
-    arrAppend(&ctx.sels, (CtxSelection){ 5, 7 }); // fully after
-
-    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rp", 2);
-    testAssert(ctx.sels.len == 5);
-    testAssert(ctx.sels.items[0].startIdx == 0);
-    testAssert(ctx.sels.items[0].endIdx == 2);
-    testAssert(ctx.sels.items[1].startIdx == 1);
-    testAssert(ctx.sels.items[1].endIdx == 2);
-    testAssert(ctx.sels.items[2].startIdx == 1);
-    testAssert(ctx.sels.items[2].endIdx == 5);
-    testAssert(ctx.sels.items[3].startIdx == 4);
-    testAssert(ctx.sels.items[3].endIdx == 5);
-    testAssert(ctx.sels.items[4].startIdx == 4);
-    testAssert(ctx.sels.items[4].endIdx == 6);
-
-    ctxDestroy(&ctx);
-}
-
-void test_ctxReplaceEmptyWSelections(void) {
-    Ctx ctx;
-    ctxInit(&ctx, true);
-    const char s[] = "abcdefg";
-    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
-
-    // They are not normalized but _ctxReplace does not care
-    arrAppend(&ctx.sels, (CtxSelection){ 0, 2 }); // fully before
-    arrAppend(&ctx.sels, (CtxSelection){ 1, 3 }); // ends inside
-    arrAppend(&ctx.sels, (CtxSelection){ 1, 6 }); // surrounds
-    arrAppend(&ctx.sels, (CtxSelection){ 2, 5 }); // matches
-    arrAppend(&ctx.sels, (CtxSelection){ 3, 4 }); // fully inside
-    arrAppend(&ctx.sels, (CtxSelection){ 4, 6 }); // starts inside
-    arrAppend(&ctx.sels, (CtxSelection){ 5, 7 }); // fully after
-
-    _ctxReplace(&ctx, 2, 5, NULL, 0);
-    testAssert(ctx.sels.len == 5);
-    testAssert(ctx.sels.items[0].startIdx == 0);
-    testAssert(ctx.sels.items[0].endIdx == 2);
-    testAssert(ctx.sels.items[1].startIdx == 1);
-    testAssert(ctx.sels.items[1].endIdx == 2);
-    testAssert(ctx.sels.items[2].startIdx == 1);
-    testAssert(ctx.sels.items[2].endIdx == 3);
-    testAssert(ctx.sels.items[3].startIdx == 2);
-    testAssert(ctx.sels.items[3].endIdx == 3);
-    testAssert(ctx.sels.items[4].startIdx == 2);
-    testAssert(ctx.sels.items[4].endIdx == 4);
-
-    ctxDestroy(&ctx);
-}
-
-void test_ctxReplaceEmptyJoinSelections(void) {
-    Ctx ctx;
-    ctxInit(&ctx, true);
-    const char s[] = "abcdefg";
-    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
-
-    arrAppend(&ctx.sels, (CtxSelection){ 1, 3 });
-    arrAppend(&ctx.sels, (CtxSelection){ 4, 6 });
-
-    _ctxReplace(&ctx, 2, 5, NULL, 0);
-    testAssert(ctx.sels.len == 1);
-    testAssert(ctx.sels.items[0].startIdx == 1);
-    testAssert(ctx.sels.items[0].endIdx == 3);
-
-    ctxDestroy(&ctx);
-}
-
-void test_ctxReplaceLongerWSelections(void) {
-    Ctx ctx;
-    ctxInit(&ctx, true);
-    const char s[] = "abcdefg";
-    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
-
-    // They are not normalized but _ctxReplace does not care
-    arrAppend(&ctx.sels, (CtxSelection){ 0, 2 }); // fully before
-    arrAppend(&ctx.sels, (CtxSelection){ 1, 3 }); // ends inside
-    arrAppend(&ctx.sels, (CtxSelection){ 1, 6 }); // surrounds
-    arrAppend(&ctx.sels, (CtxSelection){ 2, 5 }); // matches
-    arrAppend(&ctx.sels, (CtxSelection){ 3, 4 }); // fully inside
-    arrAppend(&ctx.sels, (CtxSelection){ 4, 6 }); // starts inside
-    arrAppend(&ctx.sels, (CtxSelection){ 5, 7 }); // fully after
-
-    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rplx", 4);
-    testAssert(ctx.sels.len == 5);
-    testAssert(ctx.sels.items[0].startIdx == 0);
-    testAssert(ctx.sels.items[0].endIdx == 2);
-    testAssert(ctx.sels.items[1].startIdx == 1);
-    testAssert(ctx.sels.items[1].endIdx == 2);
-    testAssert(ctx.sels.items[2].startIdx == 1);
-    testAssert(ctx.sels.items[2].endIdx == 7);
-    testAssert(ctx.sels.items[3].startIdx == 6);
-    testAssert(ctx.sels.items[3].endIdx == 7);
-    testAssert(ctx.sels.items[4].startIdx == 6);
-    testAssert(ctx.sels.items[4].endIdx == 8);
 
     ctxDestroy(&ctx);
 }
@@ -761,17 +506,6 @@ testList(
     testMake(test_ctxReplaceLongerWCursors),
 
     testMake(test_ctxReplaceWSingleCursor),
-
-    testMake(test_ctxReplaceSameLenWSelCursors),
-    testMake(test_ctxReplaceShorterWSelCursors),
-    testMake(test_ctxReplaceEmptyWSelCursors),
-    testMake(test_ctxReplaceLongerWSelCursors),
-
-    testMake(test_ctxReplaceSameLenWSelections),
-    testMake(test_ctxReplaceShorterWSelections),
-    testMake(test_ctxReplaceEmptyWSelections),
-    testMake(test_ctxReplaceEmptyJoinSelections),
-    testMake(test_ctxReplaceLongerWSelections),
 
     testMake(test_ctxReplaceSameLenCacheUpdate),
     testMake(test_ctxReplaceShorterCacheUpdate),

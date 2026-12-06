@@ -12,7 +12,7 @@ void test_ctxSelText(void) {
     ctxCurAdd(&ctx, 7);
     ctxCurAdd(&ctx, 9);
 
-    ctxSelBegin(&ctx, false);
+    ctxSelBeginByChar(&ctx);
     ctxCurMoveToNextWordEnd(&ctx);
     ctxSelEnd(&ctx);
 

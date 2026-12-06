@@ -12,7 +12,7 @@
 bool termInit(void);
 // Enable raw mode.
 // `getInputTimeoutDSec` sets the timeout for `termGetInput` in tenths of a
-// second, set to 0 disables timeout (can cause issues with `termGetKey`).
+// second, set to 0 disables timeout.
 bool termEnableRawMode(uint8_t getInputTimeoutDSec);
 // Deinitialize the terminal, restoring its previous state.
 void termQuit(void);

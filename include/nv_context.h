@@ -48,6 +48,7 @@ typedef struct Ctx {
     CtxSelections sels;   // Static selections.
     CtxCursors cursors;   // Cursors + active selections.
     CtxCursors _curSwap;  // Cursor swap array for batch modifications.
+    size_t initialCurIdx; // Index of the initial cursor before duplication.
     uint8_t _selKind;     // Kind of selection.
     uint8_t tabStop;      // Max width of a tab.
     uint8_t indentWidth;  // How much to indent.
@@ -55,7 +56,7 @@ typedef struct Ctx {
     uint8_t multiline : 1; // Whether the buffer is multiline.
     uint8_t mergeSpaces : 1; // Whether to merge spaces to tabs.
     uint8_t _cpPending : 1; // Whether an undo checkpoint needs to be added.
-    uint8_t _dupCur: 1;   // Whether to duplicate the cursors.
+    uint8_t _dupCur : 1;  // Whether to duplicate the cursors.
 } Ctx;
 
 /******************** Initialization and deinitialization *********************/
@@ -70,10 +71,15 @@ void ctxDestroy(Ctx *ctx);
 // Add a cursor at 'idx' in the file
 void ctxCurAdd(Ctx *ctx, size_t idx);
 
-// Duplicate the cursors on the next movement, then stop duplicating.
-void ctxCurDup(Ctx *ctx);
-// Cancel duplication.
-void ctxCurCancelDup(Ctx *ctx);
+// Begin duplicating the cursors.
+void ctxCurDupBegin(Ctx *ctx);
+// End cursor duplication.
+void ctxCurDupEnd(Ctx *ctx);
+
+// Remove all duplicate cursors except the one one at idx `curToKeepIdx`.
+// Note that `curToKeepIdx` refers to the index of the cursor in the cursors
+// array, any out of bounds values are clamped to be valid.
+void ctxCurRemoveDups(Ctx *ctx, size_t curToKeepIdx);
 
 // Move to the previous character in the line
 void ctxCurMoveLeft(Ctx *ctx);
@@ -117,7 +123,9 @@ CtxSelection ctxCurToSel(const Ctx *ctx, CtxCursor *cur);
 /********************************* Selecting **********************************/
 
 // Begin a selection at the position of each cursor.
-void ctxSelBegin(Ctx *ctx, bool lineSelection);
+void ctxSelBeginByChar(Ctx *ctx);
+// Begin a line selection at the line of each cursor.
+void ctxSelBeginByLine(Ctx *ctx);
 // Stop selecting and save the active selections.
 void ctxSelEnd(Ctx *ctx);
 // Stop selecting and remove the active selections.

@@ -6,6 +6,7 @@
 #include "nv_escapes.h"
 #include "nv_term.h"
 #include "nv_time.h"
+#include "nv_logging.h"
 
 Editor g_ed = { 0 };
 int32_t g_mapMove;
@@ -51,6 +52,8 @@ void editorInit(void) {
         escEnableAltBuffer
         escCursorHide
     ));
+
+    bindPrintRoot(g_mapNormal);
 }
 
 void editorQuit(void) {
@@ -155,6 +158,12 @@ void editorHandleKey(Key key) {
     if (g_ed.keyCount < EditorMaxBindLen) {
         g_ed.keys[g_ed.keyCount++] = key;
     }
+    logBeginLine(Log_Debug);
+    logContLine("[%d] g_ed.keys =", g_ed.keyCount);
+    for (int i = 0; i < g_ed.keyCount; i++) {
+        logContLine(" %c", g_ed.keys[i]);
+    }
+    logEndLine();
 
     switch (g_ed._mode) {
     case EditorMode_Normal:
@@ -235,6 +244,7 @@ bool editorRefresh(void) {
         bindInvokeCallback(g_ed.onBindTimeout, g_ed.keys);
         g_ed.keyCount = 0;
         g_ed.keyTimeoutEnd = 0;
+        logFmt(Log_Debug, "keys cleared");
     }
 
     if (g_ed._mode == EditorMode_Command) {
@@ -320,6 +330,13 @@ Ctx *editorActiveContext(void) {
         (Bind){ .callback = BindCBPtr(_callCtxCB, (fn)) }                      \
     )
 
+#define mkCurDupBind(map, fn, ...)                                             \
+    bindAdd(                                                                   \
+        map,                                                                   \
+        BindSeq(__VA_ARGS__),                                                  \
+        (Bind){ .callback = BindCBPtr(_dupCursorsCB, (fn)) }                   \
+    )
+
 #define mkBind(map, cb, ...)                                                   \
     bindAdd(map, BindSeq(__VA_ARGS__), (Bind) { .callback = (cb) })
 
@@ -344,6 +361,7 @@ static void _addKeyBinds(void) {
 
 // General bind callbacks
 static void _callCtxCB(void *func);
+static void _dupCursorsCB(void *user);
 static void _callPanelCB(void *user);
 static void _normalModeCB(BindKeys keys);
 static void _replaceCharBackCB(BindKeys keys);
@@ -478,15 +496,27 @@ static void _addNormalMode(void) {
     // TODO: [V]
     // TODO: [^V]c
 
+    mkCurDupBind(g_mapNormal, ctxCurMoveUp, 'd', 'i');
+    mkCurDupBind(g_mapNormal, ctxCurMoveDown, 'd', 'k');
+    mkCurDupBind(g_mapNormal, ctxCurMoveUp, 'd', Key_Up);
+    mkCurDupBind(g_mapNormal, ctxCurMoveDown, 'd', Key_Down);
 
-    // TODO: [d][i]
-    // TODO: [d][k]
-    // TODO: [d][J]
-    // TODO: [d][L]
-    // TODO: [d][^J]
-    // TODO: [d][^K]
-    // TODO: [d][u]
-    // TODO: [d][o]
+    mkCurDupBind(g_mapNormal, ctxCurMoveToLineStart, 'd', 'u');
+    mkCurDupBind(g_mapNormal, ctxCurMoveToLineEnd, 'd', 'o');
+    mkCurDupBind(g_mapNormal, ctxCurMoveToLineStart, 'd', Key_Home);
+    mkCurDupBind(g_mapNormal, ctxCurMoveToLineEnd, 'd', Key_End);
+    mkCurDupBind(g_mapNormal, ctxCurMoveToLineStart, 'd', KeySuper(Key_Left));
+    mkCurDupBind(g_mapNormal, ctxCurMoveToLineEnd, 'd', KeySuper(Key_Right));
+
+    mkCurDupBind(g_mapNormal, ctxCurMoveToPrevWordStart, 'd', 'J');
+    mkCurDupBind(g_mapNormal, ctxCurMoveToNextWordStart, 'd', 'L');
+    mkCurDupBind(g_mapNormal, ctxCurMoveToPrevWordEnd, 'd', KeyCtrl('j'));
+    mkCurDupBind(g_mapNormal, ctxCurMoveToNextWordEnd, 'd', KeyCtrl('l'));
+    mkCurDupBind(g_mapNormal, ctxCurMoveToPrevWordStart, 'd', KeyAlt(Key_Left));
+    mkCurDupBind(g_mapNormal, ctxCurMoveToNextWordEnd, 'd', KeyAlt(Key_Right));
+    mkCurDupBind(g_mapNormal, ctxCurMoveToPrevWordStart, 'd', KeyCtrl(Key_Left));
+    mkCurDupBind(g_mapNormal, ctxCurMoveToNextWordEnd, 'd', KeyCtrl(Key_Right));
+
     // TODO: [d][b]c
     // TODO: [d][B]c
     // TODO: [d][a]c
@@ -622,6 +652,16 @@ static void _callCtxCB(void *user) {
     }
 }
 
+static void _dupCursorsCB(void *user) {
+    logFmt(Log_Debug, "dupCursorsCB called");
+    Ctx *ctx = editorActiveContext();
+    if (ctx != NULL) {
+        ctxCurDupBegin(ctx);
+        ((void (*)(Ctx *))user)(ctx);
+        ctxCurDupEnd(ctx);
+    }
+}
+
 static void _callPanelCB(void *user) {
     UIBufPanel *panel = editorActivePanel();
     if (panel != NULL) {
@@ -653,22 +693,22 @@ static void _normalModeCB(BindKeys keys) {
         editorSetMode(EditorMode_Edit);
         break;
     case 's':
-        ctxSelBegin(ctx, false);
+        ctxSelBeginByChar(ctx);
         editorSetMode(EditorMode_Selection);
         break;
     case 'S':
-        ctxSelBegin(ctx, true);
+        ctxSelBeginByLine(ctx);
         editorSetMode(EditorMode_Selection);
         break;
     case 'Y':
-        ctxSelBegin(ctx, true);
+        ctxSelBeginByLine(ctx);
         ctxSelEnd(ctx);
         if (ctxHasSel(ctx)) {
             ctxRemoveBack(ctx);
         }
         break;
     case KeyCtrl('y'):
-        ctxSelBegin(ctx, false);
+        ctxSelBeginByChar(ctx);
         ctxCurMoveToLineEnd(ctx);
         ctxSelEnd(ctx);
         if (ctxHasSel(ctx)) {
@@ -676,7 +716,7 @@ static void _normalModeCB(BindKeys keys) {
         }
         break;
     case 'R':
-        ctxSelBegin(ctx, true);
+        ctxSelBeginByLine(ctx);
         ctxSelEnd(ctx);
         if (ctxHasSel(ctx)) {
             ctxRemoveBack(ctx);
@@ -684,7 +724,7 @@ static void _normalModeCB(BindKeys keys) {
         editorSetMode(EditorMode_Edit);
         break;
     case KeyCtrl('r'):
-        ctxSelBegin(ctx, false);
+        ctxSelBeginByChar(ctx);
         ctxCurMoveToLineEnd(ctx);
         ctxSelEnd(ctx);
         if (ctxHasSel(ctx)) {
@@ -735,7 +775,7 @@ static void _editModeCB(BindKeys keys) {
     switch (keys[0]) {
     case KeyCtrl('w'):
     case KeyCtrl(Key_Backspace):
-        ctxSelBegin(ctx, false);
+        ctxSelBeginByChar(ctx);
         ctxCurMoveToPrevWordStart(ctx);
         ctxSelEnd(ctx);
         if (ctxHasSel(ctx)) {
@@ -744,7 +784,7 @@ static void _editModeCB(BindKeys keys) {
         break;
     case KeyCtrl('r'):
     case KeyCtrl(Key_Delete):
-        ctxSelBegin(ctx, false);
+        ctxSelBeginByChar(ctx);
         ctxCurMoveToNextWordStart(ctx);
         ctxSelEnd(ctx);
         if (ctxHasSel(ctx)) {
@@ -752,7 +792,7 @@ static void _editModeCB(BindKeys keys) {
         }
         break;
     case KeyCtrl('t'):
-        ctxSelBegin(ctx, false);
+        ctxSelBeginByChar(ctx);
         ctxCurMoveToLineStart(ctx);
         ctxSelEnd(ctx);
         if (ctxHasSel(ctx)) {
@@ -760,7 +800,7 @@ static void _editModeCB(BindKeys keys) {
         }
         break;
     case KeyCtrl('y'):
-        ctxSelBegin(ctx, false);
+        ctxSelBeginByChar(ctx);
         ctxCurMoveToLineEnd(ctx);
         ctxSelEnd(ctx);
         if (ctxHasSel(ctx)) {
@@ -819,14 +859,14 @@ static void _selModeCB(BindKeys keys) {
         if (ctxIsSelecting(ctx)) {
             ctxSelEnd(ctx);
         } else {
-            ctxSelBegin(ctx, false);
+            ctxSelBeginByChar(ctx);
         }
         break;
     case 'H':
         if (ctxIsSelecting(ctx)) {
             ctxSelEnd(ctx);
         } else {
-            ctxSelBegin(ctx, true);
+            ctxSelBeginByLine(ctx);
         }
         break;
     }

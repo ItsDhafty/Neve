@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <ctype.h>
 #include "nv_binds.h"
 #include "nv_key.h"
 #include "nv_pool.h"
@@ -41,12 +42,18 @@ bool bindRootMapExists(int32_t id) {
 
 void _printMap(BindMap *map, uint32_t indent) {
     printf(
-        "%*s[%d] %x: %p\n",
+        "%*s%x",
         indent * 2, "",
-        map->len,
-        map->key,
-        (void *)map->value
+        map->key
     );
+
+    if (isprint(map->key)) {
+        printf(" '%c'\n", map->key);
+    } else if (isprint(map->key & 0x00ffffff)) {
+        printf(" [%x]'%c'\n", map->key >> 24, map->key & 0x00ffffff);
+    } else {
+        printf("\n");
+    }
     for (uint16_t i = 0; i < map->cap; i++) {
         if (map->nodes[i].key != Key_None) {
             _printMap(&map->nodes[i], indent + 1);
