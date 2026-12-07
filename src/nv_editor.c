@@ -155,7 +155,8 @@ void editorHandleKey(Key key) {
     if (key == Key_None) return;
 
     if (g_ed.keyCount >= EditorMaxBindLen) {
-        memmove(g_ed.keys, g_ed.keys + 1, EditorMaxBindLen - 1);
+        memmove(g_ed.keys, g_ed.keys + 1, EditorMaxBindLen - 2);
+        g_ed.keyCount = EditorMaxBindLen - 2;
     }
     g_ed.keys[g_ed.keyCount++] = key;
 
