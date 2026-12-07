@@ -36,10 +36,10 @@ void test_utf8CPLenU10ffff(void) {
 void test_utf8CPLenInvalid(void) {
     testAssert(utf8CPLen(0x110000) == 0);
     testAssert(utf8CPLen(-1) == 0);
-    testAssert(utf8CPLen(ucdHighSurrogateFirst) == 0);
-    testAssert(utf8CPLen(ucdHighSurrogateLast) == 0);
-    testAssert(utf8CPLen(ucdLowSurrogateFirst) == 0);
-    testAssert(utf8CPLen(ucdLowSurrogateLast) == 0);
+    testAssert(utf8CPLen(UcdHighSurrogateFirst) == 0);
+    testAssert(utf8CPLen(UcdHighSurrogateLast) == 0);
+    testAssert(utf8CPLen(UcdLowSurrogateFirst) == 0);
+    testAssert(utf8CPLen(UcdLowSurrogateLast) == 0);
 }
 
 testList(

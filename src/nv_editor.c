@@ -6,7 +6,7 @@
 #include "nv_escapes.h"
 #include "nv_term.h"
 #include "nv_time.h"
-#include "nv_logging.h"
+// #include "nv_logging.h"
 
 Editor g_ed = { 0 };
 int32_t g_mapMove;
@@ -45,6 +45,7 @@ void editorInit(void) {
     arrAppend(&g_ed.commands, cmdEntryNew("pwd", cmdWorkingDir));
 
     _addKeyBinds();
+    g_ed.lastDupFunc = NULL;
 
     g_ed.opt.keyTimeoutDuration = 5 * TimeSecond;
 
@@ -52,8 +53,6 @@ void editorInit(void) {
         escEnableAltBuffer
         escCursorHide
     ));
-
-    bindPrintRoot(g_mapNormal);
 }
 
 void editorQuit(void) {
@@ -155,15 +154,22 @@ setTimeout:
 void editorHandleKey(Key key) {
     if (key == Key_None) return;
 
-    if (g_ed.keyCount < EditorMaxBindLen) {
-        g_ed.keys[g_ed.keyCount++] = key;
+    if (g_ed.keyCount >= EditorMaxBindLen) {
+        memmove(g_ed.keys, g_ed.keys + 1, EditorMaxBindLen - 1);
     }
-    logBeginLine(Log_Debug);
-    logContLine("[%d] g_ed.keys =", g_ed.keyCount);
-    for (int i = 0; i < g_ed.keyCount; i++) {
-        logContLine(" %c", g_ed.keys[i]);
-    }
-    logEndLine();
+    g_ed.keys[g_ed.keyCount++] = key;
+
+    // char buf[128];
+    // StrBuf sb = strBufMake( buf, nvArrlen(buf));
+    //
+    // logBeginLine(Log_Debug);
+    // logContLine("[%d] g_ed.keys =", g_ed.keyCount);
+    // for (int i = 0; i < g_ed.keyCount; i++) {
+    //     keyGetName(g_ed.keys[i], &sb);
+    //     logContLine(" "StrFmt, StrArg(&sb));
+    //     sb.len = 0;
+    // }
+    // logEndLine();
 
     switch (g_ed._mode) {
     case EditorMode_Normal:
@@ -244,7 +250,7 @@ bool editorRefresh(void) {
         bindInvokeCallback(g_ed.onBindTimeout, g_ed.keys);
         g_ed.keyCount = 0;
         g_ed.keyTimeoutEnd = 0;
-        logFmt(Log_Debug, "keys cleared");
+        // logFmt(Log_Debug, "keys cleared");
     }
 
     if (g_ed._mode == EditorMode_Command) {
@@ -372,6 +378,10 @@ static void _goToNormalModeCB(void);
 static void _selModeCB(BindKeys keys);
 static void _cmdSetInputCB(int user);
 static void _runCmdCB(Cmd cmd);
+
+static void _ctxKeepOnlyFirstCur(Ctx *ctx);
+static void _ctxKeepOnlyInitialCur(Ctx *ctx);
+static void _ctxKeepOnlyLastCur(Ctx *ctx);
 
 static void _addMovementMap(void) {
     g_mapMove = bindAddRootMap();
@@ -530,10 +540,10 @@ static void _addNormalMode(void) {
     // TODO: [d][space][F]s
     // TODO: [d][space][p]
 
-    // TODO: [D]
-    // TODO: [^D][u]
-    // TODO: [^D][o]
-    // TODO: [^D][^D]
+    mkCurDupBind(g_mapNormal, NULL, 'D');
+    mkCtxBind(g_mapNormal, _ctxKeepOnlyFirstCur, KeyCtrl('d'), 'u');
+    mkCtxBind(g_mapNormal, _ctxKeepOnlyLastCur, KeyCtrl('d'), 'o');
+    mkCtxBind(g_mapNormal, _ctxKeepOnlyInitialCur, KeyCtrl('d'), KeyCtrl('d'));
 
     // TODO: [m]c
     // TODO: [M]c
@@ -652,8 +662,26 @@ static void _callCtxCB(void *user) {
     }
 }
 
+static void _ctxKeepOnlyFirstCur(Ctx *ctx) {
+    ctxCurRemoveDups(ctx, 0);
+}
+
+static void _ctxKeepOnlyInitialCur(Ctx *ctx) {
+    ctxCurRemoveDups(ctx, ctx->cursors.len);
+}
+
+static void _ctxKeepOnlyLastCur(Ctx *ctx) {
+    ctxCurRemoveDups(ctx, ctx->initialCurIdx);
+}
+
 static void _dupCursorsCB(void *user) {
-    logFmt(Log_Debug, "dupCursorsCB called");
+    if (user == NULL) {
+        user = g_ed.lastDupFunc;
+    }
+    if (user == NULL) {
+        return;
+    }
+    g_ed.lastDupFunc = user;
     Ctx *ctx = editorActiveContext();
     if (ctx != NULL) {
         ctxCurDupBegin(ctx);

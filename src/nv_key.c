@@ -7,6 +7,7 @@
 #include "nv_error.h"
 #include "nv_key.h"
 #include "nv_logging.h"
+#include "nv_string.h"
 #include "nv_term.h"
 #include "nv_time.h"
 #include "nv_utils.h"
@@ -136,8 +137,9 @@ ThreadRet _inputThreadRoutine(void *arg) {
         if (rawInput < 0) {
             errLog("reading input failed");
             errClear();
+        } else if (rawInput != 0) {
+            _keyQEnq(&g_rawQueue, rawInput);
         }
-        _keyQEnq(&g_rawQueue, rawInput);
     }
     return 0;
 }
@@ -204,19 +206,47 @@ static Key _tryParseKey(void) {
         }
     } else if (endCh == 'u' && buf[0] == '[') {
         // Assume that events and alternate keys are not reported.
+        uint32_t keyCode = 0;
+        uint32_t modifiers = 0;
+        uint32_t unicode = 0;
+
         switch (argCount) {
-        case 0: return Key_None;
-        case 1: return _charToKey(buf[1]);
-        case 2: return buf[1] | ((buf[2] - 1) << 24);
+        case 0:
+            break;
+        case 1:
+            keyCode = buf[1];
+            break;
+        case 2:
+            keyCode = buf[1];
+            modifiers = buf[2] - 1;
+            break;
         case 3:
-            if (buf[2] != 0 && ((buf[2] - 1) << 24) == KeyCtrl(0))
-                return buf[1] | ((buf[2] - 1) << 24);
-            else
-                return buf[3];
-        default: break;
+            if (buf[2] != 0 && ((buf[2] - 1) << 24) == KeyCtrl(0)) {
+                keyCode = buf[1];
+                modifiers = buf[2] - 1;
+            } else {
+                unicode = buf[3];
+            }
+            break;
+        default: goto badInputSequence;
         }
+        // Remove NumLock and CapsLock modifiers
+        modifiers &= 0x3f;
+
+        // If there is text, use that
+        if (unicode != 0)
+            return unicode;
+        // Ignore presses of modifier key (ctrl, shift, ...)
+        if (keyCode >= 0xe061 && keyCode <= 0xe06e)
+            return Key_None;
+
+        if (modifiers == 0)
+            return _charToKey(keyCode);
+        else
+            return keyCode | (modifiers << 24);
     }
 
+badInputSequence:
     logFmt(Log_Warning, "unrecognized input escape sequence");
     return Key_None;
 }
@@ -383,7 +413,6 @@ startThread:
 
 void keyQuit(void) {
     g_inputThreadRun = false;
-    (void)threadJoin(g_inputThread, NULL);
     if (g_pushedKittyFlags) {
         termWrite(sLen(escKeyPopFlags));
     }
@@ -413,4 +442,55 @@ uint32_t _getKittyFlags(void) {
 
     if (ch != 'u') return 0;
     return (uint32_t)strtol(buf, NULL, 10);
+}
+
+void keyGetName(Key key, StrBuf *sb) {
+    if (key & KeySuper(0)) strBufAppendC(sb, "Sp-");
+    if (key & KeyHyper(0)) strBufAppendC(sb, "H-");
+    if (key & KeyMeta(0))  strBufAppendC(sb, "M-");
+    if (key & KeyCtrl(0))  strBufAppendC(sb, "C-");
+    if (key & KeyAlt(0))   strBufAppendC(sb, "A-");
+    if (key & KeyShift(0)) strBufAppendC(sb, "S-");
+
+    key &= 0xffffff; // Remove modifiers
+
+    switch (key) {
+    case Key_None:     strBufAppendC(sb, "<No key>"); break;
+    case ' ':          strBufAppendC(sb, "Space"); break;
+    case Key_Left:     strBufAppendC(sb, "Left"); break;
+    case Key_Right:    strBufAppendC(sb, "Right"); break;
+    case Key_Up:       strBufAppendC(sb, "Up"); break;
+    case Key_Down:     strBufAppendC(sb, "Down"); break;
+    case Key_F1:       strBufAppendC(sb, "F1"); break;
+    case Key_F2:       strBufAppendC(sb, "F2"); break;
+    case Key_F3:       strBufAppendC(sb, "F3"); break;
+    case Key_F4:       strBufAppendC(sb, "F4"); break;
+    case Key_F5:       strBufAppendC(sb, "F5"); break;
+    case Key_F6:       strBufAppendC(sb, "F6"); break;
+    case Key_F7:       strBufAppendC(sb, "F7"); break;
+    case Key_F8:       strBufAppendC(sb, "F8"); break;
+    case Key_F9:       strBufAppendC(sb, "F9"); break;
+    case Key_F10:      strBufAppendC(sb, "F10"); break;
+    case Key_F11:      strBufAppendC(sb, "F11"); break;
+    case Key_F12:      strBufAppendC(sb, "F12"); break;
+    case Key_Home:     strBufAppendC(sb, "Home"); break;
+    case Key_End:      strBufAppendC(sb, "End"); break;
+    case Key_Insert:   strBufAppendC(sb, "Insert"); break;
+    case Key_Delete:   strBufAppendC(sb, "Delete"); break;
+    case Key_Backspace:strBufAppendC(sb, "Backspace"); break;
+    case Key_PageUp:   strBufAppendC(sb, "PageUp"); break;
+    case Key_PageDown: strBufAppendC(sb, "PageDown"); break;
+    case BindAny:      strBufAppendC(sb, "BindAny"); break;
+    default: {
+        char buf[32];
+        if (key > UcdCPMax || key < ' ' || (key >= 0xe000 && key <= 0xf0ff)) {
+            sprintf(buf, "<Key-%" PRIX32 ">", key);
+            strBufAppendC(sb, buf);
+        } else {
+            uint8_t len = utf8FromCP(key, (Utf8Ch *)buf);
+            StrView sv = { (Utf8Ch *)buf, len };
+            strBufAppend(sb, &sv);
+        }
+    }
+    }
 }

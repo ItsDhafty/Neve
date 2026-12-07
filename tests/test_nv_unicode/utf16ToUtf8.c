@@ -108,8 +108,8 @@ void test_utf16ToUtf8Uffff(void) {
 
 void test_utf16ToUtf8SizeU10000(void) {
     const Utf16Ch str[2] = {
-        ucdHighSurrogateFirst,
-        ucdLowSurrogateFirst
+        UcdHighSurrogateFirst,
+        UcdLowSurrogateFirst
     };
     testAssert(utf16ToUtf8(str, 2, NULL, 0) == 5);
 }
@@ -117,8 +117,8 @@ void test_utf16ToUtf8SizeU10000(void) {
 void test_utf16ToUtf8U10000(void) {
     Utf8Ch buf[5] = { 0xff, 0xff, 0xff, 0xff, 0xff };
     const Utf16Ch str[2] = {
-        ucdHighSurrogateFirst,
-        ucdLowSurrogateFirst
+        UcdHighSurrogateFirst,
+        UcdLowSurrogateFirst
     };
 
     testAssertRequire(utf16ToUtf8(str, 2, buf, 5) == 4);
@@ -131,8 +131,8 @@ void test_utf16ToUtf8U10000(void) {
 
 void test_utf16ToUtf8SizeU10ffff(void) {
     const Utf16Ch str[2] = {
-        ucdHighSurrogateLast,
-        ucdLowSurrogateLast
+        UcdHighSurrogateLast,
+        UcdLowSurrogateLast
     };
     testAssert(utf16ToUtf8(str, 2, NULL, 0) == 5);
 }
@@ -140,8 +140,8 @@ void test_utf16ToUtf8SizeU10ffff(void) {
 void test_utf16ToUtf8U10ffff(void) {
     Utf8Ch buf[5] = { 0xff, 0xff, 0xff, 0xff, 0xff };
     const Utf16Ch str[2] = {
-        ucdHighSurrogateLast,
-        ucdLowSurrogateLast
+        UcdHighSurrogateLast,
+        UcdLowSurrogateLast
     };
 
     testAssertRequire(utf16ToUtf8(str, 2, buf, 5) == 4);
@@ -160,8 +160,8 @@ void test_utf16ToUtf8SizeMix(void) {
         0x07ff,
         0x0800,
         0xffff,
-        ucdHighSurrogateFirst, ucdLowSurrogateFirst,
-        ucdHighSurrogateLast, ucdLowSurrogateLast
+        UcdHighSurrogateFirst, UcdLowSurrogateFirst,
+        UcdHighSurrogateLast, UcdLowSurrogateLast
     };
     testAssert(utf16ToUtf8(str, 10, NULL, 0) == 21);
 }
@@ -179,8 +179,8 @@ void test_utf16ToUtf8Mix(void) {
         0x07ff,
         0x0800,
         0xffff,
-        ucdHighSurrogateFirst, ucdLowSurrogateFirst,
-        ucdHighSurrogateLast, ucdLowSurrogateLast
+        UcdHighSurrogateFirst, UcdLowSurrogateFirst,
+        UcdHighSurrogateLast, UcdLowSurrogateLast
     };
     testAssertRequire(utf16ToUtf8(str, 10, buf, 21) == 20);
     testAssert(buf[ 0] == 0x00);
@@ -209,13 +209,13 @@ void test_utf16ToUtf8Mix(void) {
 /* Below tests for invalid UTF16 inputs. */
 
 void test_utf16ToUtf8SizeHighSurrogateFirst(void) {
-    const Utf16Ch str[1] = { ucdHighSurrogateFirst };
+    const Utf16Ch str[1] = { UcdHighSurrogateFirst };
     testAssert(utf16ToUtf8(str, 1, NULL, 0) == 4);
 }
 
 void test_utf16ToUtf8HighSurrogateFirst(void) {
     Utf8Ch buf[4] = { 0xff, 0xff, 0xff, 0xff };
-    const Utf16Ch str[1] = { ucdHighSurrogateFirst };
+    const Utf16Ch str[1] = { UcdHighSurrogateFirst };
     // invalid UTF16, U+FFFD (invalid character) is encoded
     testAssertRequire(utf16ToUtf8(str, 1, buf, 4) == 3);
     testAssert(buf[0] == 0xef);
@@ -225,13 +225,13 @@ void test_utf16ToUtf8HighSurrogateFirst(void) {
 }
 
 void test_utf16ToUtf8SizeHighSurrogateLast(void) {
-    const Utf16Ch str[1] = { ucdHighSurrogateLast };
+    const Utf16Ch str[1] = { UcdHighSurrogateLast };
     testAssert(utf16ToUtf8(str, 1, NULL, 0) == 4);
 }
 
 void test_utf16ToUtf8HighSurrogateLast(void) {
     Utf8Ch buf[4] = { 0xff, 0xff, 0xff, 0xff };
-    const Utf16Ch str[1] = { ucdHighSurrogateLast };
+    const Utf16Ch str[1] = { UcdHighSurrogateLast };
     // invalid UTF16, U+FFFD (invalid character) is encoded
     testAssertRequire(utf16ToUtf8(str, 1, buf, 4) == 3);
     testAssert(buf[0] == 0xef);
@@ -241,13 +241,13 @@ void test_utf16ToUtf8HighSurrogateLast(void) {
 }
 
 void test_utf16ToUtf8SizeLowSurrogateFirst(void) {
-    const Utf16Ch str[1] = { ucdLowSurrogateFirst };
+    const Utf16Ch str[1] = { UcdLowSurrogateFirst };
     testAssert(utf16ToUtf8(str, 1, NULL, 0) == 4);
 }
 
 void test_utf16ToUtf8LowSurrogateFirst(void) {
     Utf8Ch buf[4] = { 0xff, 0xff, 0xff, 0xff };
-    const Utf16Ch str[1] = { ucdLowSurrogateFirst };
+    const Utf16Ch str[1] = { UcdLowSurrogateFirst };
     // invalid UTF16, U+FFFD (invalid character) is encoded
     testAssertRequire(utf16ToUtf8(str, 1, buf, 4) == 3);
     testAssert(buf[0] == 0xef);
@@ -257,13 +257,13 @@ void test_utf16ToUtf8LowSurrogateFirst(void) {
 }
 
 void test_utf16ToUtf8SizeLowSurrogateLast(void) {
-    const Utf16Ch str[1] = { ucdLowSurrogateLast };
+    const Utf16Ch str[1] = { UcdLowSurrogateLast };
     testAssert(utf16ToUtf8(str, 1, NULL, 0) == 4);
 }
 
 void test_utf16ToUtf8LowSurrogateLast(void) {
     Utf8Ch buf[4] = { 0xff, 0xff, 0xff, 0xff };
-    const Utf16Ch str[1] = { ucdLowSurrogateLast };
+    const Utf16Ch str[1] = { UcdLowSurrogateLast };
     // invalid UTF16, U+FFFD (invalid character) is encoded
     testAssertRequire(utf16ToUtf8(str, 1, buf, 4) == 3);
     testAssert(buf[0] == 0xef);
@@ -273,13 +273,13 @@ void test_utf16ToUtf8LowSurrogateLast(void) {
 }
 
 void test_utf16ToUtf8SizeIncompleteSurrogate(void) {
-    const Utf16Ch str[2] = { ucdHighSurrogateFirst, 1 };
+    const Utf16Ch str[2] = { UcdHighSurrogateFirst, 1 };
     testAssert(utf16ToUtf8(str, 2, NULL, 0) == 5);
 }
 
 void test_utf16ToUtf8IncompleteSurrogate(void) {
     Utf8Ch buf[5] = { 0xff, 0xff, 0xff, 0xff };
-    const Utf16Ch str[2] = { ucdHighSurrogateFirst, 1 };
+    const Utf16Ch str[2] = { UcdHighSurrogateFirst, 1 };
     // invalid UTF16, U+FFFD (invalid character) is encoded
     testAssertRequire(utf16ToUtf8(str, 2, buf, 5) == 4);
     testAssert(buf[0] == 0xef);

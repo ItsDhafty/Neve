@@ -34,6 +34,7 @@ typedef struct Editor {
     uint8_t keyCount;
     Bind onBindTimeout;
     uint64_t keyTimeoutEnd;
+    void (*lastDupFunc)(Ctx *);
 
     struct {
         uint64_t keyTimeoutDuration;

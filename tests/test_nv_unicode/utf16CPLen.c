@@ -14,10 +14,10 @@ void test_utf16CPLenSupplementaryPlanes(void) {
 void test_utf16CPLenInvalid(void) {
     testAssert(utf16CPLen(-1) == 0);
     testAssert(utf16CPLen(0x110000) == 0);
-    testAssert(utf16CPLen(ucdHighSurrogateFirst) == 0);
-    testAssert(utf16CPLen(ucdHighSurrogateLast) == 0);
-    testAssert(utf16CPLen(ucdLowSurrogateFirst) == 0);
-    testAssert(utf16CPLen(ucdLowSurrogateLast) == 0);
+    testAssert(utf16CPLen(UcdHighSurrogateFirst) == 0);
+    testAssert(utf16CPLen(UcdHighSurrogateLast) == 0);
+    testAssert(utf16CPLen(UcdLowSurrogateFirst) == 0);
+    testAssert(utf16CPLen(UcdLowSurrogateLast) == 0);
 }
 
 testList(

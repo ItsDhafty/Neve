@@ -1,8 +1,7 @@
 #ifndef NV_KEY_H_
 #define NV_KEY_H_
 
-#include <stdbool.h>
-#include <stdint.h>
+#include "nv_string.h"
 
 // The top byte is used as a bitmask for key modifiers.
 
@@ -12,8 +11,6 @@
 #define KeySuper(k) (0x08000000 | (k))
 #define KeyHyper(k) (0x10000000 | (k))
 #define KeyMeta(k)  (0x20000000 | (k))
-#define KeyCapsL(k) (0x40000000 | (k))
-#define KeyNumL(k)  (0x80000000 | (k))
 
 // Remove the modifiers from a key
 #define KeyRaw(k)   (0xffffff & (k))
@@ -56,8 +53,6 @@ enum {
     BindAny
 };
 
-
-
 typedef uint32_t Key;
 
 bool keyInit(void);
@@ -70,7 +65,7 @@ void keyPauseEvents(void);
 // Restart reading terminal input.
 void keyResumeEvents(void);
 
-// Get a bitmask of the active flags for the Kitty keyboard protocol.
-uint32_t keyGetKittyFlags(void);
+// Get the name of a key as a string.
+void keyGetName(Key key, StrBuf *sb);
 
 #endif // !NV_KEY_H_

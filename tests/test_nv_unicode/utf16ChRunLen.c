@@ -7,13 +7,13 @@ void test_utf16ChRunLenBMP(void) {
 }
 
 void test_utf16ChRunLenHighSurrogate(void) {
-    testAssert(utf16ChRunLen(ucdHighSurrogateFirst) == 2);
-    testAssert(utf16ChRunLen(ucdHighSurrogateLast) == 2);
+    testAssert(utf16ChRunLen(UcdHighSurrogateFirst) == 2);
+    testAssert(utf16ChRunLen(UcdHighSurrogateLast) == 2);
 }
 
 void test_utf16ChRunLenLowSurrogate(void) {
-    testAssert(utf16ChRunLen(ucdLowSurrogateFirst) == 0);
-    testAssert(utf16ChRunLen(ucdLowSurrogateLast) == 0);
+    testAssert(utf16ChRunLen(UcdLowSurrogateFirst) == 0);
+    testAssert(utf16ChRunLen(UcdLowSurrogateLast) == 0);
 }
 
 testList(

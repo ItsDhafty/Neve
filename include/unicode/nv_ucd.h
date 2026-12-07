@@ -5,13 +5,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define ucdHighSurrogateFirst 0xD800
-#define ucdHighSurrogateLast  0xDBFF
+#define UcdHighSurrogateFirst 0xD800
+#define UcdHighSurrogateLast  0xDBFF
 
-#define ucdLowSurrogateFirst 0xDC00
-#define ucdLowSurrogateLast  0xDFFF
+#define UcdLowSurrogateFirst 0xDC00
+#define UcdLowSurrogateLast  0xDFFF
 
-#define ucdCPMax 0x10FFFF
+#define UcdCPMax 0x10FFFF
 
 // Get the major category from a category.
 #define UcdMajorCategory(category) ((category) & 0xF0)

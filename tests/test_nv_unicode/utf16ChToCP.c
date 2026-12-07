@@ -11,12 +11,12 @@ void test_utf16ChToCPBMP(void) {
 
 void test_utf16ChToCPBMPSupplementaryPlanes(void) {
     const Utf16Ch arr0[2] = {
-        ucdHighSurrogateFirst,
-        ucdLowSurrogateFirst
+        UcdHighSurrogateFirst,
+        UcdLowSurrogateFirst
     };
     const Utf16Ch arr1[2] = {
-        ucdHighSurrogateLast,
-        ucdLowSurrogateLast
+        UcdHighSurrogateLast,
+        UcdLowSurrogateLast
     };
 
     testAssert(utf16ChToCP(arr0) == 0x10000);

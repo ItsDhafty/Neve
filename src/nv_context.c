@@ -1466,7 +1466,7 @@ static void _ctxInsertTabCursors(Ctx *ctx) {
 }
 
 bool ctxCanInsertCP(const Ctx *ctx, UcdCP cp) {
-    if (cp <= 0 || cp > ucdCPMax) {
+    if (cp <= 0 || cp > UcdCPMax) {
         return false;
     }
 
@@ -1953,6 +1953,7 @@ void ctxCurRemoveDups(Ctx *ctx, size_t curToKeepIdx) {
     CtxCursor cursorKept = ctx->cursors.items[curToKeepIdx];
     arrClearAndReserve(&ctx->cursors, 1);
     arrAppend(&ctx->cursors, cursorKept);
+    ctx->initialCurIdx = 0;
 }
 
 static void _ctxCurApplyMoveFunc(

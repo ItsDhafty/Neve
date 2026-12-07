@@ -5,9 +5,9 @@
 #define _blockIdxMask ((1<<_ucdShift) - 1)
 
 UcdCPInfo ucdGetCPInfo(UcdCP cp) {
-    nvAssertExpr(cp <= ucdCPMax);
+    nvAssertExpr(cp <= UcdCPMax);
     nvAssertExpr(cp >= 0);
-    if (cp < 0 || cp > ucdCPMax) {
+    if (cp < 0 || cp > UcdCPMax) {
         cp = 0;
     }
     uint8_t blockIdx = g_blockIndices[cp >> _ucdShift];
@@ -19,9 +19,9 @@ UcdCPInfo ucdGetCPInfo(UcdCP cp) {
 }
 
 bool ucdIsCPValid(UcdCP cp) {
-    return cp <= ucdCPMax
+    return cp <= UcdCPMax
         && cp >= 0
-        && (cp < ucdHighSurrogateFirst || cp > ucdLowSurrogateLast);
+        && (cp < UcdHighSurrogateFirst || cp > UcdLowSurrogateLast);
 }
 
 bool ucdIsCPNoncharacter(UcdCP cp) {

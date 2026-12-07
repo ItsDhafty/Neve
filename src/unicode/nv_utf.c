@@ -73,7 +73,7 @@ static Utf8ChCheckResult _ucdCh8CheckSingle(
         ch |= ((str[idx++] & _utf8ByteMaskX) << 6);
         ch |=  (str[idx++] & _utf8ByteMaskX);
         if (ch >= 0x800
-            && (ch < ucdHighSurrogateFirst || ch > ucdLowSurrogateLast)
+            && (ch < UcdHighSurrogateFirst || ch > UcdLowSurrogateLast)
         ) {
             cp = ch;
             isValid = true;
@@ -94,7 +94,7 @@ static Utf8ChCheckResult _ucdCh8CheckSingle(
         ch |= ((str[idx++] & _utf8ByteMaskX) << 12);
         ch |= ((str[idx++] & _utf8ByteMaskX) << 6);
         ch |=  (str[idx++] & _utf8ByteMaskX);
-        if (ch >= 0x10000 && ch <= ucdCPMax) {
+        if (ch >= 0x10000 && ch <= UcdCPMax) {
             cp = ch;
             isValid = true;
         }
@@ -119,12 +119,12 @@ size_t utf16ToUtf8(
     for (size_t strIdx = 0; strIdx < strLen;) {
         Utf16Ch wch = str[strIdx++];
         UcdCP ch = 0;
-        if (wch < ucdHighSurrogateFirst || wch > ucdHighSurrogateLast) {
+        if (wch < UcdHighSurrogateFirst || wch > UcdHighSurrogateLast) {
             ch = wch;
         } else if (
             strIdx == strLen
-            || str[strIdx] < ucdLowSurrogateFirst
-            || str[strIdx] > ucdLowSurrogateLast
+            || str[strIdx] < UcdLowSurrogateFirst
+            || str[strIdx] > UcdLowSurrogateLast
         ) {
             ch = _decodingErrorCh;
         } else {
@@ -150,7 +150,7 @@ size_t utf16ToUtf8(
             buf[bufIdx++] = 0xe0 | (Utf8Ch)(ch >> 12);
             buf[bufIdx++] = 0x80 | (Utf8Ch)(ch >> 6 & 0x3f);
             buf[bufIdx++] = 0x80 | (Utf8Ch)(ch & 0x3f);
-        } else if (ch <= ucdCPMax && bufLen - bufIdx > 4) {
+        } else if (ch <= UcdCPMax && bufLen - bufIdx > 4) {
             buf[bufIdx++] = 0xf0 | (Utf8Ch)(ch >> 18);
             buf[bufIdx++] = 0x80 | (Utf8Ch)(ch >> 12 & 0x3f);
             buf[bufIdx++] = 0x80 | (Utf8Ch)(ch >> 6 & 0x3f);
@@ -185,10 +185,10 @@ size_t utf8ToUtf16(
             bufIdx += utf16CPLen(ch);
         } else if (ch <= 0xffff && bufLen - bufIdx > 1) {
             buf[bufIdx++] = (Utf16Ch)ch;
-        } else if (ch <= ucdCPMax && bufLen - bufIdx > 2) {
+        } else if (ch <= UcdCPMax && bufLen - bufIdx > 2) {
             ch -= 0x10000;
-            buf[bufIdx++] = ucdHighSurrogateFirst | (Utf16Ch)(ch >> 10);
-            buf[bufIdx++] = ucdLowSurrogateFirst | (Utf16Ch)(ch & 0x3ff);
+            buf[bufIdx++] = UcdHighSurrogateFirst | (Utf16Ch)(ch >> 10);
+            buf[bufIdx++] = UcdLowSurrogateFirst | (Utf16Ch)(ch & 0x3ff);
         } else {
             break;
         }
@@ -212,9 +212,9 @@ uint8_t utf8ChRunLen(Utf8Ch byte0) {
 uint8_t utf8CPLen(UcdCP ch) {
     return (ch >= 0 && ch < 0x80)
          + 2*(!!(ch >= 0x80 && ch < 0x800))
-         + 3*(!!(ch >= 0x800 && ch < ucdHighSurrogateFirst))
-         + 3*(!!(ch > ucdLowSurrogateLast && ch < 0x10000))
-         + 4*(!!(ch >= 0x10000 && ch <= ucdCPMax));
+         + 3*(!!(ch >= 0x800 && ch < UcdHighSurrogateFirst))
+         + 3*(!!(ch > UcdLowSurrogateLast && ch < 0x10000))
+         + 4*(!!(ch >= 0x10000 && ch <= UcdCPMax));
 }
 
 UcdCP utf8ChToCP(const Utf8Ch *bytes) {
@@ -255,7 +255,7 @@ uint8_t utf8FromCP(UcdCP cp, Utf8Ch *outBuf) {
         outBuf[1] = 0x80 | (Utf8Ch)(cp >> 6 & 0x3f);
         outBuf[2] = 0x80 | (Utf8Ch)(cp & 0x3f);
         return 3;
-    } else if (cp <= ucdCPMax) {
+    } else if (cp <= UcdCPMax) {
         outBuf[0] = 0xf0 | (Utf8Ch)(cp >> 18);
         outBuf[1] = 0x80 | (Utf8Ch)(cp >> 12 & 0x3f);
         outBuf[2] = 0x80 | (Utf8Ch)(cp >> 6 & 0x3f);
@@ -284,11 +284,11 @@ bool utf8Check(const Utf8Ch *str, size_t strLen) {
 uint8_t utf16ChRunLen(Utf16Ch firstCh) {
     return (
         1 + (!!(
-            firstCh >= ucdHighSurrogateFirst
-            && firstCh <= ucdHighSurrogateLast
+            firstCh >= UcdHighSurrogateFirst
+            && firstCh <= UcdHighSurrogateLast
         ))
     ) * (!!(
-        firstCh < ucdLowSurrogateFirst || firstCh > ucdLowSurrogateLast
+        firstCh < UcdLowSurrogateFirst || firstCh > UcdLowSurrogateLast
     ));
 }
 
@@ -298,15 +298,15 @@ uint8_t utf16CPLen(UcdCP cp) {
 
 Utf32Ch utf16ChToCP(const Utf16Ch *bytes) {
     if (
-        bytes[0] < ucdHighSurrogateFirst
-        || bytes[0] > ucdHighSurrogateLast
+        bytes[0] < UcdHighSurrogateFirst
+        || bytes[0] > UcdHighSurrogateLast
     ) {
         return bytes[0];
     }
 
     if (
-        bytes[0] >= ucdLowSurrogateFirst
-        && bytes[0] <= ucdLowSurrogateLast
+        bytes[0] >= UcdLowSurrogateFirst
+        && bytes[0] <= UcdLowSurrogateLast
     ) {
         return _decodingErrorCh;
     }
@@ -322,10 +322,10 @@ uint8_t utf16FromCP(UcdCP cp, Utf16Ch *outBuf) {
     if (cp <= 0xffff) {
         outBuf[0] = (Utf16Ch)cp;
         return 1;
-    } else if (cp <= ucdCPMax) {
+    } else if (cp <= UcdCPMax) {
         cp -= 0x10000;
-        outBuf[0] = ucdHighSurrogateFirst | (Utf16Ch)(cp >> 10);
-        outBuf[1] = ucdLowSurrogateFirst | (Utf16Ch)(cp & 0x3ff);
+        outBuf[0] = UcdHighSurrogateFirst | (Utf16Ch)(cp >> 10);
+        outBuf[1] = UcdLowSurrogateFirst | (Utf16Ch)(cp & 0x3ff);
         return 2;
     } else {
         return 0;

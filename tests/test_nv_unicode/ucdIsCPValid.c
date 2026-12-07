@@ -18,19 +18,19 @@ void test_ucdIsCPValidNegative(void) {
 }
 
 void test_ucdIsCPValidFirstHighSurrogate(void) {
-    testAssert(!ucdIsCPValid(ucdHighSurrogateFirst));
+    testAssert(!ucdIsCPValid(UcdHighSurrogateFirst));
 }
 
 void test_ucdIsCPValidLastHighSurrogate(void) {
-    testAssert(!ucdIsCPValid(ucdHighSurrogateLast));
+    testAssert(!ucdIsCPValid(UcdHighSurrogateLast));
 }
 
 void test_ucdIsCPValidFirstLowSurrogate(void) {
-    testAssert(!ucdIsCPValid(ucdLowSurrogateFirst));
+    testAssert(!ucdIsCPValid(UcdLowSurrogateFirst));
 }
 
 void test_ucdIsCPValidLastLowSurrogate(void) {
-    testAssert(!ucdIsCPValid(ucdLowSurrogateLast));
+    testAssert(!ucdIsCPValid(UcdLowSurrogateLast));
 }
 
 testList(
