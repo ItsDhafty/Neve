@@ -178,37 +178,29 @@ static Key _tryParseKey(void) {
 
     uint32_t endCh = buf[len - 1];
     size_t argCount = len - 2;
-    Key ret = 0;
 
-    if (
-        (endCh <= 'S' && recurringKeys[endCh] != Key_None)
-        || (
-            endCh == '~'
-            && buf[0] == '['
-            && (argCount == 1 || argCount == 2)
-            && buf[1] <= 24
-            && recurringKeys[buf[1]] != Key_None
-        )
-    ) {
-        if (endCh == '~') {
-            ret = recurringKeys[buf[1]];
-            if (argCount == 1) return ret;
-        } else {
-            ret = recurringKeys[endCh];
+    uint32_t keyCode = 0;
+    uint32_t modifiers = 0;
+    uint32_t unicode = 0;
+
+    if (endCh <= 'S' && recurringKeys[endCh] != Key_None) {
+        keyCode = recurringKeys[endCh];
+        if (argCount == 1 || argCount == 2) {
+            modifiers = buf[argCount] - 1;
         }
-
-        if (argCount == 0) {
-            return ret;
-        } else if (argCount == 1) {
-            return ret | ((buf[1] - 1) << 24);
-        } else if (argCount == 2) {
-            return ret | ((buf[2] - 1) << 24);
+    } else if (
+        endCh == '~'
+        && argCount >= 1
+        && buf[0] == '['
+        && buf[1] <= 24
+        && recurringKeys[buf[1]] != Key_None
+    ) {
+        keyCode = recurringKeys[buf[1]];
+        if (argCount >= 2) {
+            modifiers = buf[2] - 1;
         }
     } else if (endCh == 'u' && buf[0] == '[') {
         // Assume that events and alternate keys are not reported.
-        uint32_t keyCode = 0;
-        uint32_t modifiers = 0;
-        uint32_t unicode = 0;
 
         switch (argCount) {
         case 0:
@@ -230,21 +222,22 @@ static Key _tryParseKey(void) {
             break;
         default: goto badInputSequence;
         }
-        // Remove NumLock and CapsLock modifiers
-        modifiers &= 0x3f;
-
-        // If there is text, use that
-        if (unicode != 0)
-            return unicode;
-        // Ignore presses of modifier key (ctrl, shift, ...)
-        if (keyCode >= 0xe061 && keyCode <= 0xe06e)
-            return Key_None;
-
-        if (modifiers == 0)
-            return _charToKey(keyCode);
-        else
-            return keyCode | (modifiers << 24);
     }
+
+    // Remove NumLock and CapsLock modifiers
+    modifiers &= 0x3f;
+
+    // If there is text, use that
+    if (unicode != 0)
+        return unicode;
+    // Ignore presses of modifier key (ctrl, shift, ...)
+    if (keyCode >= 0xe061 && keyCode <= 0xe06e)
+        return Key_None;
+
+    if (modifiers == 0)
+        return _charToKey(keyCode);
+    else
+        return keyCode | (modifiers << 24);
 
 badInputSequence:
     logFmt(Log_Warning, "unrecognized input escape sequence");
