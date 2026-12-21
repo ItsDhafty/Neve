@@ -201,6 +201,201 @@ void test_ctxReplaceWSingleCursor(void) {
     ctxDestroy(&ctx);
 }
 
+void test_ctxReplaceSameLenWSelections(void) {
+    Ctx ctx;
+    const char s[] = "abcdefg";
+
+    ctxInit(&ctx, true);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 0, 2 }); // fully before
+    arrAppend(&ctx.sels, (CtxSelection){ 3, 4 }); // fully inside
+    arrAppend(&ctx.sels, (CtxSelection){ 5, 7 }); // fully after
+    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rpl", 3);
+
+    testAssert(ctx.sels.len == 2);
+    testAssert(ctx.sels.items[0].startIdx == 0);
+    testAssert(ctx.sels.items[0].endIdx == 2);
+    testAssert(ctx.sels.items[1].startIdx == 5);
+    testAssert(ctx.sels.items[1].endIdx == 7);
+
+    ctxDestroy(&ctx);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 1, 3 }); // ends inside
+    arrAppend(&ctx.sels, (CtxSelection){ 4, 6 }); // starts inside
+    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rpl", 3);
+
+    testAssert(ctx.sels.len == 1);
+    testAssert(ctx.sels.items[0].startIdx == 1);
+    testAssert(ctx.sels.items[0].endIdx == 6);
+
+    ctxDestroy(&ctx);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 1, 6 }); // surrounds
+    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rpl", 3);
+
+    testAssert(ctx.sels.len == 1);
+    testAssert(ctx.sels.items[0].startIdx == 1);
+    testAssert(ctx.sels.items[0].endIdx == 6);
+
+    ctxDestroy(&ctx);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 2, 5 }); // matches
+    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rpl", 3);
+    testAssert(ctx.sels.len == 0);
+
+    ctxDestroy(&ctx);
+}
+
+void test_ctxReplaceShorterWSelections(void) {
+    Ctx ctx;
+    const char s[] = "abcdefg";
+
+    ctxInit(&ctx, true);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 0, 2 }); // fully before
+    arrAppend(&ctx.sels, (CtxSelection){ 3, 4 }); // fully inside
+    arrAppend(&ctx.sels, (CtxSelection){ 5, 7 }); // fully after
+    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rp", 2);
+
+    testAssert(ctx.sels.len == 2);
+    testAssert(ctx.sels.items[0].startIdx == 0);
+    testAssert(ctx.sels.items[0].endIdx == 2);
+    testAssert(ctx.sels.items[1].startIdx == 4);
+    testAssert(ctx.sels.items[1].endIdx == 6);
+
+    ctxDestroy(&ctx);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 1, 3 }); // ends inside
+    arrAppend(&ctx.sels, (CtxSelection){ 4, 6 }); // starts inside
+    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rp", 2);
+
+    testAssert(ctx.sels.len == 1);
+    testAssert(ctx.sels.items[0].startIdx == 1);
+    testAssert(ctx.sels.items[0].endIdx == 5);
+
+    ctxDestroy(&ctx);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 1, 6 }); // surrounds
+    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rp", 2);
+
+    testAssert(ctx.sels.len == 1);
+    testAssert(ctx.sels.items[0].startIdx == 1);
+    testAssert(ctx.sels.items[0].endIdx == 5);
+
+    ctxDestroy(&ctx);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 2, 5 }); // matches
+    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rp", 2);
+    testAssert(ctx.sels.len == 0);
+
+    ctxDestroy(&ctx);
+}
+
+void test_ctxReplaceEmptyWSelections(void) {
+    Ctx ctx;
+    const char s[] = "abcdefg";
+
+    ctxInit(&ctx, true);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 0, 2 }); // fully before
+    arrAppend(&ctx.sels, (CtxSelection){ 3, 4 }); // fully inside
+    arrAppend(&ctx.sels, (CtxSelection){ 5, 7 }); // fully after
+    _ctxReplace(&ctx, 2, 5, NULL, 0);
+
+    testAssert(ctx.sels.len == 1);
+    testAssert(ctx.sels.items[0].startIdx == 0);
+    testAssert(ctx.sels.items[0].endIdx == 4);
+
+    ctxDestroy(&ctx);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 1, 3 }); // ends inside
+    arrAppend(&ctx.sels, (CtxSelection){ 4, 6 }); // starts inside
+    _ctxReplace(&ctx, 2, 5, NULL, 0);
+
+    testAssert(ctx.sels.len == 1);
+    testAssert(ctx.sels.items[0].startIdx == 1);
+    testAssert(ctx.sels.items[0].endIdx == 3);
+
+    ctxDestroy(&ctx);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 1, 6 }); // surrounds
+    _ctxReplace(&ctx, 2, 5, NULL, 0);
+
+    testAssert(ctx.sels.len == 1);
+    testAssert(ctx.sels.items[0].startIdx == 1);
+    testAssert(ctx.sels.items[0].endIdx == 3);
+
+    ctxDestroy(&ctx);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 2, 5 }); // matches
+    _ctxReplace(&ctx, 2, 5, NULL, 0);
+    testAssert(ctx.sels.len == 0);
+
+    ctxDestroy(&ctx);
+}
+
+void test_ctxReplaceEmptyJoinSelections(void) {
+    Ctx ctx;
+    ctxInit(&ctx, true);
+    const char s[] = "abcdefg";
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+
+    arrAppend(&ctx.sels, (CtxSelection){ 1, 3 });
+    arrAppend(&ctx.sels, (CtxSelection){ 4, 6 });
+
+    _ctxReplace(&ctx, 2, 5, NULL, 0);
+    testAssert(ctx.sels.len == 1);
+    testAssert(ctx.sels.items[0].startIdx == 1);
+    testAssert(ctx.sels.items[0].endIdx == 3);
+
+    ctxDestroy(&ctx);
+}
+
+void test_ctxReplaceLongerWSelections(void) {
+    Ctx ctx;
+    const char s[] = "abcdefg";
+
+    ctxInit(&ctx, true);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 0, 2 }); // fully before
+    arrAppend(&ctx.sels, (CtxSelection){ 3, 4 }); // fully inside
+    arrAppend(&ctx.sels, (CtxSelection){ 5, 7 }); // fully after
+    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rplx", 4);
+
+    testAssert(ctx.sels.len == 2);
+    testAssert(ctx.sels.items[0].startIdx == 0);
+    testAssert(ctx.sels.items[0].endIdx == 2);
+    testAssert(ctx.sels.items[1].startIdx == 6);
+    testAssert(ctx.sels.items[1].endIdx == 8);
+
+    ctxDestroy(&ctx);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 1, 3 }); // ends inside
+    arrAppend(&ctx.sels, (CtxSelection){ 4, 6 }); // starts inside
+    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rplx", 4);
+
+    testAssert(ctx.sels.len == 1);
+    testAssert(ctx.sels.items[0].startIdx == 1);
+    testAssert(ctx.sels.items[0].endIdx == 7);
+
+    ctxDestroy(&ctx);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 1, 6 }); // surrounds
+    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rplx", 4);
+
+    testAssert(ctx.sels.len == 1);
+    testAssert(ctx.sels.items[0].startIdx == 1);
+    testAssert(ctx.sels.items[0].endIdx == 7);
+
+    ctxDestroy(&ctx);
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+    arrAppend(&ctx.sels, (CtxSelection){ 2, 5 }); // matches
+    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rplx", 4);
+    testAssert(ctx.sels.len == 0);
+
+    ctxDestroy(&ctx);
+}
+
 void test_ctxReplaceSameLenCacheUpdate(void) {
     Ctx ctx;
     ctxInit(&ctx, true);
@@ -506,6 +701,12 @@ testList(
     testMake(test_ctxReplaceLongerWCursors),
 
     testMake(test_ctxReplaceWSingleCursor),
+
+    testMake(test_ctxReplaceSameLenWSelections),
+    testMake(test_ctxReplaceShorterWSelections),
+    testMake(test_ctxReplaceEmptyWSelections),
+    testMake(test_ctxReplaceEmptyJoinSelections),
+    testMake(test_ctxReplaceLongerWSelections),
 
     testMake(test_ctxReplaceSameLenCacheUpdate),
     testMake(test_ctxReplaceShorterCacheUpdate),

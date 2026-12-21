@@ -848,8 +848,16 @@ static inline void _ctxReplace_UpdateRefCache(
 // less uniform
 static inline void _ctxReplace_BalanceRefBlocks(Ctx *ctx, size_t refBlock);
 
-// Update the position & selection (if active) of the cursors
+// Update the position of the cursors
 static inline void _ctxReplace_UpdateCursors(
+    Ctx *ctx,
+    size_t start,
+    size_t end,
+    ptrdiff_t lenDiff
+);
+
+// Update the selections
+static inline void _ctxReplace_UpdateSels(
     Ctx *ctx,
     size_t start,
     size_t end,
@@ -864,7 +872,6 @@ static void _ctxReplace(
     size_t len
 ) {
     nvAssertExpr(!ctxIsSelecting(ctx));
-    nvAssertExpr(ctx->sels.len == 0);
     nvAssertExpr(start <= end);
     nvAssertExpr(end <= ctx->_buf.len);
     nvAssertExpr(utf8Check(data, len));
@@ -970,6 +977,7 @@ static inline void _ctxReplace_Raw(
 
 noChange:
     _ctxReplace_UpdateCursors(ctx, start, end, lenDiff);
+    _ctxReplace_UpdateSels(ctx, start, end, lenDiff);
 }
 
 static inline void _ctxReplace_MinimizeSpan(
@@ -1235,6 +1243,56 @@ static void _ctxReplace_UpdateCursors(
         };
     }
     ctx->cursors.len -= cursorsLost;
+}
+
+static inline size_t posAfterReplace(
+    size_t pos,
+    size_t start,
+    size_t end,
+    ptrdiff_t lenDiff
+) {
+    if      (pos < start) return pos;
+    else if (pos > end)   return pos + lenDiff;
+    else                  return end + lenDiff;
+}
+
+static inline void _ctxReplace_UpdateSels(
+    Ctx *ctx,
+    size_t start,
+    size_t end,
+    ptrdiff_t lenDiff
+) {
+    if (ctx->sels.len == 0) return;
+    // Assume the selections are normalized (non-empty, non-overlapping and
+    // sorted)
+
+    size_t lo = 0;
+    size_t hi = ctx->sels.len - 1;
+
+    while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        if (ctx->sels.items[mid].endIdx <= start) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if (ctx->sels.items[lo].endIdx <= start) {
+        return;
+    }
+
+    CtxSelection *sels = ctx->sels.items;
+    for (size_t i = lo; i < ctx->sels.len; i++) {
+        sels[i].startIdx = posAfterReplace(
+            sels[i].startIdx,
+            start, end, lenDiff
+        );
+        sels[i].endIdx = posAfterReplace(
+            sels[i].endIdx,
+            start, end, lenDiff
+        );
+    }
+    _ctxSelNormalize(ctx);
 }
 
 void ctxAppend(Ctx *ctx, const Utf8Ch *data, size_t len) {
@@ -2366,10 +2424,18 @@ static void _ctxSelJoin(Ctx *ctx) {
 }
 
 static void _ctxSelNormalize(Ctx *ctx) {
+    // Remove empty selections
+    for (size_t i = 0; i < ctx->sels.len; i++) {
+        if (ctx->sels.items[i].startIdx == ctx->sels.items[i].endIdx) {
+            arrRemoveUnordered(&ctx->sels, i);
+            i--;
+        }
+    }
+
     // Sort the selection based on the starting index
     qsort(ctx->sels.items, ctx->sels.len, sizeof(*ctx->sels.items), _selCmp);
 
-    // Join all overlapping or adjacent selections
+    // Join overlapping or adjacent selections
     for (size_t i = 1; i < ctx->sels.len; i++) {
         if (ctx->sels.items[i - 1].endIdx < ctx->sels.items[i].startIdx) {
             continue;

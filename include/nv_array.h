@@ -68,6 +68,24 @@
         }                                                                      \
     } while (0)
 
+#define arrRemoveUnordered(arr, idx)                                           \
+    do {                                                                       \
+        nvAssertExpr((size_t)(idx) < (arr)->len);                              \
+        if ((arr)->len == 1) {                                                 \
+            (arr)->len--;                                                      \
+            break;                                                             \
+        }                                                                      \
+        (arr)->items[(idx)] = (arr)->items[--(arr)->len];                      \
+        if ((arr)->len < ((arr)->cap / 2)) {                                   \
+            (arr)->items = memShrink(                                          \
+                (arr)->items,                                                  \
+                (arr)->cap / 2,                                                \
+                sizeof(*(arr)->items)                                          \
+            );                                                                 \
+            (arr)->cap /= 2;                                                   \
+        }                                                                      \
+    } while (0)
+
 #define arrClear(arr)                                                          \
     do {                                                                       \
         memFree((arr)->items);                                                 \
