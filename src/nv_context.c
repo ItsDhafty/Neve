@@ -1200,33 +1200,17 @@ static void _ctxReplace_UpdateCursors(
     CtxCursor *cursors = ctx->cursors.items;
 
     size_t firstInRange  = _ctxCurAt(&ctx->cursors, start);
-    if (firstInRange >= ctx->cursors.len) {
-        return;
-    }
+    if (firstInRange >= ctx->cursors.len) return;
 
-    size_t firstOutRange = _ctxCurAt(&ctx->cursors, end);
-    if (
-        firstOutRange < ctx->cursors.len
-        && cursors[firstOutRange].idx == end
-    ) {
-        firstOutRange++;
-    }
-
-    size_t cursorsLost = firstOutRange - firstInRange - 1;
-
-    if (ctx->initialCurIdx >= firstInRange) {
-        if (ctx->initialCurIdx < firstOutRange) {
-            ctx->initialCurIdx = firstInRange;
-        } else {
-            ctx->initialCurIdx -= cursorsLost;
-        }
-    }
-
+    size_t firstOutRange = _ctxCurAt(&ctx->cursors, end + 1);
     size_t endCol, endLine;
+    size_t cursorsLost = 0;
     ctxPosAt(ctx, end + lenDiff, &endLine, &endCol);
-
-    cursors[firstInRange].idx = end + lenDiff;
-    cursors[firstInRange].anchor = endCol;
+    if (firstInRange < firstOutRange) {
+        cursors[firstInRange].idx = end + lenDiff;
+        cursors[firstInRange].anchor = endCol;
+        cursorsLost = firstOutRange - firstInRange - 1;
+    }
     size_t lastSameLineIdx = ctxLineEnd(ctx, endLine);
 
     for (size_t i = firstOutRange; i < ctx->cursors.len; i++) {
@@ -1242,7 +1226,17 @@ static void _ctxReplace_UpdateCursors(
             ._selAnchor = anchor
         };
     }
+
     ctx->cursors.len -= cursorsLost;
+
+    if (ctx->initialCurIdx >= firstInRange) {
+        if (ctx->initialCurIdx < firstOutRange) {
+            ctx->initialCurIdx = firstInRange;
+        } else {
+            ctx->initialCurIdx -= cursorsLost;
+        }
+    }
+
 }
 
 static inline size_t posAfterReplace(
@@ -1724,7 +1718,7 @@ static void _ctxLineSetIndent(
     } else {
         size_t tabs = indent / ctx->tabStop;
         size_t spaces = indent % ctx->tabStop;
-        strRepeat(indentBuf, '\n', tabs);
+        strRepeat(indentBuf, '\t', tabs);
         strRepeat(indentBuf, ' ', spaces);
     }
     _ctxReplace(
@@ -1754,11 +1748,10 @@ static void _ctxLineDedent(Ctx *ctx, size_t line, Str *indentBuf) {
     ptrdiff_t end;
     size_t currIndent = _ctxIndentInfo(ctx, line, &end);
     size_t indent;
-    if (currIndent < ctx->indentWidth) {
-        indent = 0;
+    if (currIndent % ctx->indentWidth == 0 && currIndent > 0) {
+        indent = currIndent - ctx->indentWidth;
     } else {
-        indent =
-            currIndent - (ctx->indentWidth - (currIndent % ctx->indentWidth));
+        indent = currIndent - (currIndent % ctx->indentWidth);
     }
     _ctxLineSetIndent(ctx, start, end, indent, indentBuf);
 }
@@ -1808,7 +1801,7 @@ void ctxDedent(Ctx *ctx) {
     ctxSelEnd(ctx);
 
     if (ctx->sels.len == 0) {
-        // Indenting may cause some cursors to merge but all lines are still
+        // Dedenting may cause some cursors to merge but all lines are still
         // correctly indented because the deleted cursor was on the same line
         for (size_t i = 0; i < ctx->cursors.len; i++) {
             CtxCursor *cur = &ctx->cursors.items[i];

@@ -185,7 +185,23 @@ void test_ctxReplaceLongerWCursors(void) {
     ctxDestroy(&ctx);
 }
 
-void test_ctxReplaceWSingleCursor(void) {
+void test_ctxReplaceWSingleCursorBefore(void) {
+    Ctx ctx;
+    ctxInit(&ctx, true);
+    const char s[] = "abcdefg";
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+
+    ctxCurAdd(&ctx, 1);
+
+    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rpl", 3);
+    testAssert(ctx.cursors.len == 1);
+    testAssert(ctx.cursors.items[0].idx == 1);
+    testAssert(ctx.cursors.items[0].anchor = 1);
+
+    ctxDestroy(&ctx);
+}
+
+void test_ctxReplaceWSingleCursorInside(void) {
     Ctx ctx;
     ctxInit(&ctx, true);
     const char s[] = "abcdefg";
@@ -197,6 +213,22 @@ void test_ctxReplaceWSingleCursor(void) {
     testAssert(ctx.cursors.len == 1);
     testAssert(ctx.cursors.items[0].idx == 5);
     testAssert(ctx.cursors.items[0].anchor = 5);
+
+    ctxDestroy(&ctx);
+}
+
+void test_ctxReplaceWSingleCursorAfter(void) {
+    Ctx ctx;
+    ctxInit(&ctx, true);
+    const char s[] = "abcdefg";
+    ctxAppend(&ctx, (Utf8Ch *)s, chArrLen(s));
+
+    ctxCurAdd(&ctx, 6);
+
+    _ctxReplace(&ctx, 2, 5, (Utf8Ch *)"rpl", 3);
+    testAssert(ctx.cursors.len == 1);
+    testAssert(ctx.cursors.items[0].idx == 6);
+    testAssert(ctx.cursors.items[0].anchor = 6);
 
     ctxDestroy(&ctx);
 }
@@ -700,7 +732,9 @@ testList(
     testMake(test_ctxReplaceEmptyWCursors),
     testMake(test_ctxReplaceLongerWCursors),
 
-    testMake(test_ctxReplaceWSingleCursor),
+    testMake(test_ctxReplaceWSingleCursorBefore),
+    testMake(test_ctxReplaceWSingleCursorInside),
+    testMake(test_ctxReplaceWSingleCursorAfter),
 
     testMake(test_ctxReplaceSameLenWSelections),
     testMake(test_ctxReplaceShorterWSelections),

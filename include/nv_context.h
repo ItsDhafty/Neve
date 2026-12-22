@@ -50,11 +50,11 @@ typedef struct Ctx {
     CtxCursors _curSwap;  // Cursor swap array for batch modifications.
     size_t initialCurIdx; // Index of the initial cursor before duplication.
     uint8_t _selKind;     // Kind of selection.
-    uint8_t tabStop;      // Max width of a tab.
-    uint8_t indentWidth;  // How much to indent.
+    uint8_t tabStop;      // Max width of a tab (default=8).
+    uint8_t indentWidth;  // How much to indent (default=4).
     uint8_t edited : 1;   // Whether the buffer has been edited.
     uint8_t multiline : 1; // Whether the buffer is multiline.
-    uint8_t mergeSpaces : 1; // Whether to merge spaces to tabs.
+    uint8_t mergeSpaces : 1; // Whether to merge spaces to tabs (default=false).
     uint8_t _cpPending : 1; // Whether an undo checkpoint needs to be added.
     uint8_t _dupCur : 1;  // Whether to duplicate the cursors.
 } Ctx;
