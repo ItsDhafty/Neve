@@ -386,6 +386,23 @@ static void _drawBufPanel(Screen *screen, const UIBufPanel *panel) {
     }
 }
 
+static void _drawKeyPresses(Screen *screen, const UIElement *statusBar) {
+    strClear(&screen->tempBuf, 32);
+    for (uint8_t i = 0; i < g_ed.keyCount; i++) {
+        strReserve(&screen->tempBuf, 32);
+        keyGetName(g_ed.keys[i], (StrBuf *)&screen->tempBuf);
+    }
+    size_t width = _strWidth(screen->tempBuf.buf, screen->tempBuf.len);
+
+    screenWrite(
+        screen,
+        statusBar->x + statusBar->w - width,
+        statusBar->y,
+        screen->tempBuf.buf,
+        screen->tempBuf.len
+    );
+}
+
 static void _drawStatusBar(Screen *screen, const UIElement *statusBar) {
     screenSetTextFmt(
         screen,
@@ -437,6 +454,8 @@ static void _drawStatusBar(Screen *screen, const UIElement *statusBar) {
             StrFmt, StrArg(&g_ed.cmdResult->msg)
         );
     }
+
+    _drawKeyPresses(screen, statusBar);
 }
 
 static void _drawCmdInput(Screen *screen, const UICmdInput *cmdInput) {

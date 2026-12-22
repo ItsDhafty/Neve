@@ -103,6 +103,13 @@ void editorForceExit(void) {
     g_ed.running = false;
 }
 
+void _removeKeysFromStart(uint8_t count) {
+    g_ed.keyCount -= count;
+    for (uint8_t j = 0; j < g_ed.keyCount - count; j++) {
+        g_ed.keys[j] = g_ed.keys[j + count];
+    }
+}
+
 void _handleKeysWithFallbacks(int32_t maps[], uint8_t count) {
     // TODO: immediate selection handling
 
@@ -112,6 +119,7 @@ void _handleKeysWithFallbacks(int32_t maps[], uint8_t count) {
 
     bool incompleteFound = false;
     uint64_t timeoutDuration = g_ed.opt.keyTimeoutDuration;
+    uint8_t earliestIncomplete = 0;
 
     uint8_t i;
     for (i = 0; i < g_ed.keyCount && !incompleteFound; i++) {
@@ -122,7 +130,10 @@ void _handleKeysWithFallbacks(int32_t maps[], uint8_t count) {
             case BindMatch_NotFound:
                 break;
             case BindMatch_Incomplete:
-                incompleteFound = true;
+                if (!incompleteFound) {
+                    earliestIncomplete = i;
+                    incompleteFound = true;
+                }
                 break;
             case BindMatch_Found:
                 if (!incompleteFound) {
@@ -135,19 +146,20 @@ void _handleKeysWithFallbacks(int32_t maps[], uint8_t count) {
         }
     }
 
-    if (!incompleteFound) g_ed.keyCount = 0;
+    if (incompleteFound) {
+        _removeKeysFromStart(earliestIncomplete);
+    } else {
+        g_ed.keyCount = 0;
+    }
     return;
 
 setTimeout:
     g_ed.onBindTimeout = bind;
     g_ed.keyTimeoutEnd = g_ed.lastUpdate + timeoutDuration;
-    g_ed.keyCount -= i;
+    _removeKeysFromStart(i);
     // NOTE: `i` here is valid because we can only get to this branch from
     // inside the inner loop and as a consequence `i++` does not execute once
     // too many times
-    for (uint8_t j = 0; j < g_ed.keyCount - i; j++) {
-        g_ed.keys[j] = g_ed.keys[j + i];
-    }
     g_ed.keys[g_ed.keyCount] = Key_None;
 }
 

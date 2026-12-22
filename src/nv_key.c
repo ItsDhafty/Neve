@@ -438,6 +438,8 @@ uint32_t _getKittyFlags(void) {
 }
 
 void keyGetName(Key key, StrBuf *sb) {
+    strBufAppendC(sb, "<");
+
     if (key & KeySuper(0)) strBufAppendC(sb, "Sp-");
     if (key & KeyHyper(0)) strBufAppendC(sb, "H-");
     if (key & KeyMeta(0))  strBufAppendC(sb, "M-");
@@ -448,7 +450,7 @@ void keyGetName(Key key, StrBuf *sb) {
     key &= 0xffffff; // Remove modifiers
 
     switch (key) {
-    case Key_None:     strBufAppendC(sb, "<No key>"); break;
+    case Key_None:     strBufAppendC(sb, "None"); break;
     case ' ':          strBufAppendC(sb, "Space"); break;
     case Key_Left:     strBufAppendC(sb, "Left"); break;
     case Key_Right:    strBufAppendC(sb, "Right"); break;
@@ -473,17 +475,24 @@ void keyGetName(Key key, StrBuf *sb) {
     case Key_Backspace:strBufAppendC(sb, "Backspace"); break;
     case Key_PageUp:   strBufAppendC(sb, "PageUp"); break;
     case Key_PageDown: strBufAppendC(sb, "PageDown"); break;
-    case BindAny:      strBufAppendC(sb, "BindAny"); break;
+    case BindAny:      strBufAppendC(sb, "Any"); break;
     default: {
         char buf[32];
         if (key > UcdCPMax || key < ' ' || (key >= 0xe000 && key <= 0xf0ff)) {
-            sprintf(buf, "<Key-%" PRIX32 ">", key);
+            sprintf(buf, "Key-%" PRIX32, key);
             strBufAppendC(sb, buf);
         } else {
+            bool hasMods = (key >> 24) == 0;
+            if (hasMods) {
+                nvAssertExpr(sb->len > 0);
+                sb->len--;
+            }
             uint8_t len = utf8FromCP(key, (Utf8Ch *)buf);
             StrView sv = { (Utf8Ch *)buf, len };
             strBufAppend(sb, &sv);
+            if (hasMods) return;
         }
     }
     }
+    strBufAppendC(sb, ">");
 }
