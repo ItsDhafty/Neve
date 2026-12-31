@@ -54,26 +54,28 @@ int keyLogMode(void) {
         return 1;
     }
 
-    while (true) {
-        UcdCP ch = termGetInput();
-        if (ch <= 0) {
-            continue;
-        }
-        if (ch > 127) {
-            printf("U+%04X ", ch);
-        } else if (ch == ' ') {
-            printf("<sp>");
-        } else if (ch > ' ' && ch <= '~') {
-            printf("%c", ch);
-        } else {
-            printf("^%c", ch ^ 0x40);
-        }
-        fflush(stdout);
-        if (ch == ('C' ^ 0x40)) { // Ctrl-C
-            break;
-        }
+    if (!keyInit()) {
+        printf("failed to read the key strokes");
+        return 1;
     }
 
+    char buf[32];
+    StrBuf sb = strBufMake(buf, sizeof(buf));
+
+    while (true) {
+        Key k = keyGet();
+
+        if (k == Key_None) {
+            continue;
+        }
+        sb.len = 0;
+        keyGetName(k, &sb);
+        printf(StrFmt"\n", StrArg(&sb));
+        fflush(stdout);
+        if (k == KeyCtrl('c')) break;
+    }
+
+    keyQuit();
     termQuit();
 
     return 0;

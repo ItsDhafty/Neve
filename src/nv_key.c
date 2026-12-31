@@ -445,6 +445,7 @@ void keyGetName(Key key, StrBuf *sb) {
     if (key & KeyAlt(0))   strBufAppendC(sb, "A-");
     if (key & KeyShift(0)) strBufAppendC(sb, "S-");
 
+    bool hasMods = (key >> 24) != 0;
     key &= 0xffffff; // Remove modifiers
 
     switch (key) {
@@ -480,15 +481,14 @@ void keyGetName(Key key, StrBuf *sb) {
             sprintf(buf, "Key-%" PRIX32, key);
             strBufAppendC(sb, buf);
         } else {
-            bool hasMods = (key >> 24) == 0;
-            if (hasMods) {
+            if (!hasMods) {
                 nvAssertExpr(sb->len > 0);
                 sb->len--;
             }
             uint8_t len = utf8FromCP(key, (Utf8Ch *)buf);
             StrView sv = { (Utf8Ch *)buf, len };
             strBufAppend(sb, &sv);
-            if (hasMods) return;
+            if (!hasMods) return;
         }
     }
     }

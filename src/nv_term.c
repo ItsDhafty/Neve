@@ -2,15 +2,13 @@
 #include "nv_logging.h"
 #include "nv_term.h"
 
-
-
 #if (defined(NV_TERM_W) && !defined(NV_TERM_H))                                \
     || (!defined(NV_TERM_W) && defined(NV_TERM_H))
 #error Both NV_TERM_W and NV_TERM_H must be defined
 #endif
 
-// Foreward declaration for _printWindowsError defined in nv_term_win32.c
 static void _printErrMsg(const char *msg, char *desc);
+static ThreadLocal TermErr g_err = { 0 };
 
 #ifdef _WIN32
 #include "win32/nv_term_win32.c"
@@ -22,8 +20,6 @@ static void _printErrMsg(const char *msg, char *desc);
 bool termIsInit(void) {
     return g_initialized;
 }
-
-static ThreadLocal TermErr g_err = { 0 };
 
 static void _printErrMsg(const char *msg, char *desc) {
     if (msg == NULL || *msg == '\0') {
