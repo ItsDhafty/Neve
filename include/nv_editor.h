@@ -62,7 +62,7 @@ void editorHandleKey(Key key);
 bool editorRefresh(void);
 
 // Open a file or create a new buffer with the path.
-bool editorOpen(const char *path);
+BufResult editorOpen(const char *path);
 // Create a new file.
 void editorNewBuf(void);
 

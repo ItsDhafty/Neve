@@ -291,15 +291,19 @@ bool editorRefresh(void) {
     return screenRefresh(&g_ed.screen);
 }
 
-bool editorOpen(const char *path) {
+BufResult editorOpen(const char *path) {
     File file;
+    BufResult res = {
+        .kind = BufResult_Success,
+        .ioResult = FileIOResult_Success
+    };
+
     BufHandle newBuf = bufInvalidHandle;
-    bool success = true;
-    switch (fileOpen(&file, path, FileMode_Read)) {
+    FileIOResult ioRes = fileOpen(&file, path, FileMode_Read);
+    switch (ioRes) {
     case FileIOResult_Success:
         bufClose(&g_ed.buffers, g_ed.ui.bufPanel.bufHd);
-        success = bufInitFromFile(&g_ed.buffers, &file, &newBuf)
-                  .kind == BufResult_Success;
+        res = bufInitFromFile(&g_ed.buffers, &file, &newBuf);
         fileClose(&file);
         break;
     case FileIOResult_FileNotFound:
@@ -308,10 +312,13 @@ bool editorOpen(const char *path) {
         bufSetPathC(&g_ed.buffers, newBuf, path);
         break;
     default:
-        success = false;
+        res = (BufResult){
+            .kind = BufResult_IOError,
+            .ioResult = ioRes
+        };
     }
     g_ed.ui.bufPanel.bufHd = newBuf;
-    return success;
+    return res;
 }
 
 void editorNewBuf(void) {

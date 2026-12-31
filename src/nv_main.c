@@ -81,6 +81,50 @@ int keyLogMode(void) {
     return 0;
 }
 
+void bufResultError(const char *file, BufResult res) {
+    switch (res.kind) {
+    case BufResult_Success: break;
+    case BufResult_EncodingError:
+        g_ed.cmdResult = cmdResultFailed(
+            "cannot open file '%s': not encoded in UTF-8",
+            file
+        );
+        break;
+    case BufResult_IOError:
+        switch (res.ioResult) {
+        case FileIOResult_Success: break;
+        case FileIOResult_FileNotFound:
+            nvAssert(false, "file not found should succeed making a new one");
+            break;
+        case FileIOResult_BadPath:
+            g_ed.cmdResult = cmdResultFailed(
+                "cannot open file '%s': invalid path",
+                file
+            );
+            break;
+        case FileIOResult_OperationNotAllowed:
+            g_ed.cmdResult = cmdResultFailed(
+                "cannot open file '%s': operation not allowed",
+                file
+            );
+            break;
+        case FileIOResult_PermissionDenied:
+            g_ed.cmdResult = cmdResultFailed(
+                "cannot open file '%s': insufficient permissions",
+                file
+            );
+            break;
+        case FileIOResult_FileTooBig:
+        case FileIOResult_OtherIOError:
+            g_ed.cmdResult = cmdResultFailed(
+                "cannot open file '%s': insufficient permissions",
+                file
+            );
+            break;
+        }
+    }
+}
+
 // TODO: use wmain on Windows
 int main(int argc, char **argv) {
     int ret = 0;
@@ -107,8 +151,10 @@ int main(int argc, char **argv) {
     }
 
     if (argc == 2) {
-        if (!editorOpen(argv[1])) {
+        BufResult result = editorOpen(argv[1]);
+        if (result.kind != BufResult_Success) {
             editorNewBuf();
+            bufResultError(argv[1], result);
         }
     } else {
         editorNewBuf();
