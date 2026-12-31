@@ -8,7 +8,6 @@
 #define _UNICODE
 #include <windows.h>
 
-#include "nv_error.h"
 #include "nv_term.h"
 #include "unicode/nv_utf.h"
 #include "nv_utils.h"
