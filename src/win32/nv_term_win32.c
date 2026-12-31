@@ -30,28 +30,28 @@ static bool g_initialized = false;
 bool termInit(void) {
     g_consoleInput = GetStdHandle(STD_INPUT_HANDLE);
     if (g_consoleInput == INVALID_HANDLE_VALUE) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
 
     if (GetConsoleMode(g_consoleInput, &g_origInputMode) == FALSE) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
 
     g_consoleOutput = GetStdHandle(STD_OUTPUT_HANDLE);
     if (g_consoleOutput == INVALID_HANDLE_VALUE) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
 
     if (GetConsoleMode(g_consoleOutput, &g_origOutputMode) == FALSE) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
 
     if (!SetConsoleOutputCP(CP_UTF8)) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
     g_initialized = true;
@@ -75,17 +75,17 @@ bool termEnableRawMode(uint8_t getInputTimeoutDSec) {
                | DISABLE_NEWLINE_AUTO_RETURN;
 
     if (SetConsoleMode(g_consoleInput, inputMode) == FALSE) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
 
     if (SetConsoleMode(g_consoleOutput, outputMode) == FALSE) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
 
     if (FlushConsoleInputBuffer(g_consoleInput) == FALSE) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
 
@@ -107,7 +107,7 @@ static int getCh(Utf16Ch *outCh) {
     if (g_readTimeoutMs == 0) {
         DWORD charsRead;
         if (ReadConsoleW(g_consoleInput, outCh, 1, &charsRead, NULL) == FALSE) {
-            errSetErrno();
+            g_err.type = TermErrType_Errno;
             return -1;
         }
         return (int)charsRead;
@@ -140,7 +140,7 @@ static int getCh(Utf16Ch *outCh) {
     case WAIT_TIMEOUT:
         return 0;
     case WAIT_FAILED:
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return -1;
     case WAIT_OBJECT_0:
         break;
@@ -157,7 +157,7 @@ static int getCh(Utf16Ch *outCh) {
     );
     g_eventsSize = eventsRead;
     if (result == FALSE) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return -1;
     } else if (g_eventsSize == 0) {
         // this should be unreachable but in any case avoids infinite recursion
@@ -171,7 +171,7 @@ UcdCP termGetInput(void) {
     Utf16Ch ch = 0;
 
     if (getCh(&ch) < 0) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return -1;
     } else if (ch == 0) {
         return 0;
@@ -212,7 +212,7 @@ int64_t termRead(Utf8Ch *buf, size_t bufSize) {
             NULL
         );
         if (readResult == FALSE) {
-            errSetErrno();
+            g_err.type = TermErrType_Errno;
             return -1;
         }
         charsRead += offsetOutBuf;
@@ -254,7 +254,7 @@ int64_t termRead(Utf8Ch *buf, size_t bufSize) {
 
 bool termWrite(const void *buf, size_t size) {
     if (WriteConsoleA(g_consoleOutput, buf, (DWORD)size, NULL, NULL) == FALSE) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
     return true;
@@ -268,7 +268,7 @@ bool termSize(uint16_t *outRows, uint16_t *outCols) {
 #else
     CONSOLE_SCREEN_BUFFER_INFO bufferInfo;
     if (GetConsoleScreenBufferInfo(g_consoleOutput, &bufferInfo) == FALSE) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         if (outRows != NULL) {
             *outRows = 0;
         }
@@ -290,7 +290,7 @@ bool termSize(uint16_t *outRows, uint16_t *outCols) {
 bool termCursorGetPos(uint16_t *outX, uint16_t *outY) {
     CONSOLE_SCREEN_BUFFER_INFO bufferInfo;
     if (GetConsoleScreenBufferInfo(g_consoleOutput, &bufferInfo) == FALSE) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         if (outX != NULL) {
             *outX = 0;
         }
@@ -317,8 +317,40 @@ bool termCursorSetPos(uint16_t x, uint16_t y) {
     }
     COORD cursorPos = { .X = x, .Y = y };
     if (SetConsoleCursorPosition(g_consoleOutput, cursorPos) == FALSE) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
     return true;
+}
+
+static void _printWindowsError(const char *msg) {
+    static char msgBuf[512];
+    static wchar_t wMsgBuf[512];
+    DWORD formatFlags = FORMAT_MESSAGE_FROM_SYSTEM
+                      | FORMAT_MESSAGE_IGNORE_INSERTS;
+    DWORD errId = GetLastError();
+
+    BOOL fmtResult = FormatMessageW(
+        formatFlags,
+        NULL,
+        errId,
+        0,
+        wMsgBuf, nvArrlen(wMsgBuf),
+        NULL
+    );
+
+    if (fmtResult == FALSE) {
+        snprintf(
+            msgBuf,
+            nvArrlen(msgBuf),
+            "failed to format message, error 0x%04lX", errId
+        );
+        _printErrMsg(msg, msgBuf); // Function declared in nv_term.c
+    } else {
+        utf16ToUtf8(
+            wMsgBuf, wcslen(wMsgBuf),
+            (Utf8Ch *)msgBuf, nvArrlen(msgBuf)
+        );
+        _printErrMsg(msg, msgBuf); // Function declared in nv_term.c
+    }
 }

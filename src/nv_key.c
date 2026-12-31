@@ -4,7 +4,6 @@
 
 #include "clib_threads.h"
 #include "nv_escapes.h"
-#include "nv_error.h"
 #include "nv_key.h"
 #include "nv_logging.h"
 #include "nv_string.h"
@@ -135,8 +134,8 @@ ThreadRet _inputThreadRoutine(void *arg) {
 
         UcdCP rawInput = termGetInput();
         if (rawInput < 0) {
-            errLog("reading input failed");
-            errClear();
+            termErrLog("reading input failed");
+            termErrClear();
         } else if (rawInput != 0) {
             _keyQEnq(&g_rawQueue, rawInput);
         }
@@ -398,7 +397,6 @@ bool keyInit(void) {
 startThread:
     logFmt(Log_Info, "Input flags: %"PRIu32, flags);
     if (!threadCreate(&g_inputThread, _inputThreadRoutine, NULL)) {
-        errSetErrno();
         return false;
     }
     return true;

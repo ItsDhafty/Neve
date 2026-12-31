@@ -865,12 +865,11 @@ static void _insertTextCB(BindKeys keys) {
 }
 
 static void _goToNormalModeCB(void) {
-    UIBufPanel *panel = editorActivePanel();
     Ctx *ctx = editorActiveContext();
-    if (panel != NULL) {
+    if (ctx != NULL) {
         ctxSelCancel(ctx);
-        editorSetMode(EditorMode_Normal);
     }
+    editorSetMode(EditorMode_Normal);
 }
 
 static void _selModeCB(BindKeys keys) {

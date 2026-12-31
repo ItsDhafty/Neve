@@ -3,7 +3,6 @@
 #include <stdio.h>
 
 #include "nv_editor.h"
-#include "nv_error.h"
 #include "nv_key.h"
 #include "nv_logging.h"
 #include "nv_term.h"
@@ -12,12 +11,12 @@ static bool g_neveIsInit = false;
 
 bool initNeve(void) {
     if (!termInit()) {
-        errLog("failed to initialize the terminal");
+        termErrLog("failed to initialize the terminal");
         return false;
     }
 
     if (!termEnableRawMode(0)) {
-        errLog("failed to enable raw mode");
+        termErrLog("failed to enable raw mode");
         return false;
     }
 
@@ -25,7 +24,7 @@ bool initNeve(void) {
 
     if (!keyInit()) {
         editorQuit();
-        errLog("failed to initialize input handling");
+        printf("failed to read the key strokes");
         return false;
     }
 
@@ -46,12 +45,12 @@ void quitNeve(void) {
 
 int keyLogMode(void) {
     if (!termInit()) {
-        errLog("failed to initialize the terminal");
+        termErrLog("failed to initialize the terminal");
         return 1;
     }
 
     if (!termEnableRawMode(1)) {
-        errLog("failed to enable raw mode");
+        termErrLog("failed to enable raw mode");
         return 1;
     }
 
@@ -106,7 +105,9 @@ int main(int argc, char **argv) {
     }
 
     if (argc == 2) {
-        editorOpen(argv[1]);
+        if (!editorOpen(argv[1])) {
+            editorNewBuf();
+        }
     } else {
         editorNewBuf();
     }

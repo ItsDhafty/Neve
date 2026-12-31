@@ -6,7 +6,6 @@
 #include <termios.h>
 #include <unistd.h>
 
-#include "nv_error.h"
 #include "nv_escapes.h"
 #include "nv_term.h"
 #include "unicode/nv_utf.h"
@@ -19,7 +18,7 @@ static bool g_initialized = false;
 
 bool termInit(void) {
     if (tcgetattr(STDIN_FILENO, &g_origTermios) != 0) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
     g_initialized = true;
@@ -38,7 +37,7 @@ bool termEnableRawMode(uint8_t getInputTimeoutDSec) {
     }
 
     if (tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw) != 0) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
     return true;
@@ -58,7 +57,7 @@ UcdCP termGetInput(void) {
     Utf8Ch ch = 0;
 
     if (read(STDIN_FILENO, &ch, 1) < 0) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return -1;
     } else if (ch == 0) {
         return 0;
@@ -72,7 +71,7 @@ UcdCP termGetInput(void) {
     for (size_t i = 1; i < chLen; i++) {
         ch = 0; // reset ch value for possible timeout of getCh
         if (read(STDIN_FILENO, &ch, 1) < 0) {
-            errSetErrno();
+            g_err.type = TermErrType_Errno;
             return -1;
         }
         if (ch == 0) {
@@ -87,7 +86,7 @@ UcdCP termGetInput(void) {
 int64_t termRead(Utf8Ch *buf, size_t bufSize) {
     ssize_t res = read(STDIN_FILENO, buf, bufSize);
     if (res < 0) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return -1;
     }
     return res;
@@ -97,7 +96,7 @@ int64_t termRead(Utf8Ch *buf, size_t bufSize) {
 
 bool termWrite(const void *buf, size_t size) {
     if (write(STDOUT_FILENO, buf, size) == -1) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
     return true;
@@ -111,7 +110,7 @@ bool termSize(uint16_t *outRows, uint16_t *outCols) {
 #else
     struct winsize ws;
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == -1) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
     if (outRows != NULL) {
@@ -190,7 +189,8 @@ bool termCursorGetPos(uint16_t *outX, uint16_t *outY) {
     return true;
 
 failure_msg:
-    errSetMsg("invalid sequence when reading cursor position");
+    g_err.type = TermErrType_CustomMsg;
+    g_err.data.customMsg = "invalid sequence when reading cursor position";
 
 failure:
     if (outX != NULL) {
@@ -220,7 +220,7 @@ bool termCursorSetPos(uint16_t x, uint16_t y) {
     );
 
     if (bufLen == 0) {
-        errSetErrno();
+        g_err.type = TermErrType_Errno;
         return false;
     }
 

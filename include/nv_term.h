@@ -41,4 +41,26 @@ bool termCursorGetPos(uint16_t *outX, uint16_t *outY);
 // Set the cursor position, (0, 0) is the top left corner.
 bool termCursorSetPos(uint16_t x, uint16_t y);
 
+/******************************* Terminal error *******************************/
+
+// Type of errors
+typedef enum TermErrType {
+    TermErrType_None = 0, // No error occurred
+    TermErrType_Errno, // An internal error set by a C function
+    TermErrType_CustomMsg // An error with a custom message in `data.customMsg`
+} TermErrType;
+
+// The error of a function call
+typedef struct TermErr {
+    TermErrType type; // The type of the error
+    union {
+        const char *customMsg;
+    } data;
+} TermErr;
+
+// Log the error, first try the log file and fallback to stderr.
+void termErrLog(const char *msg);
+// Clear the error.
+void termErrClear(void);
+
 #endif // !NV_TERM_H_

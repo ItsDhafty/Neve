@@ -6,7 +6,6 @@
 #include "nv_context.c"
 #include "nv_draw.c"
 #include "nv_editor.c"
-#include "nv_error.c"
 #include "nv_file.c"
 #include "nv_key.c"
 #include "nv_logging.c"
